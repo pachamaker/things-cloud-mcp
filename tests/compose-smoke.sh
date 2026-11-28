@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+
+: "${THINGS_SANDBOX_USERNAME:?}" "${THINGS_SANDBOX_PASSWORD:?}"
+tmp=$(mktemp -d)
+project="compose-smoke-${GITHUB_RUN_ID:-$$}-${GITHUB_RUN_ATTEMPT:-1}"
+q=(docker compose -p "$project-local" -f compose.quickstart.yaml -f "$tmp/local.yaml")
+v=(docker compose -p "$project-vps" -f deploy/compose.vps.yaml -f "$tmp/vps.yaml")
+stage=setup
+trap 'echo "COMPOSE_FAILED stage=$stage" >&2' ERR
+trap '"${q[@]}" down -v >/dev/null 2>&1 || true; "${v[@]}" down -v >/dev/null 2>&1 || true; rm -rf -- "$tmp"' EXIT
+
+# Workflow runs in a fresh checkout. Refuse to overwrite any local config.
+for file in secrets/sandbox.env deploy/secrets/things.env deploy/secrets/pocket-id.env deploy/Caddyfile; do
+  test ! -e "$file"
+done
+mkdir -p secrets deploy/secrets
+touch secrets/sandbox.env deploy/secrets/things.env
+printf 'ENCRYPTION_KEY=%s\n' "$(openssl rand -base64 32)" > deploy/secrets/pocket-id.env
+cat > deploy/Caddyfile <<'CADDY'
+:80 {
+    reverse_proxy pocket-id:1411
+}
+CADDY
+cat > "$tmp/local.yaml" <<'YAML'
+services:
+  things-mcp:
+    environment:
+      THINGS_USERNAME: "${THINGS_SANDBOX_USERNAME:?}"
+      THINGS_PASSWORD: "${THINGS_SANDBOX_PASSWORD:?}"
+YAML
+cat > "$tmp/vps.yaml" <<'YAML'
+services:
+  caddy:
+    ports: !reset []
+  things-mcp:
+    environment:
+      THINGS_USERNAME: "${THINGS_SANDBOX_USERNAME:?}"
+      THINGS_PASSWORD: "${THINGS_SANDBOX_PASSWORD:?}"
+      ENABLE_WRITES: "false"
+      INSECURE_NO_AUTH_LOCAL_ONLY: "true"
+  pocket-id:
+    environment:
+      APP_URL: http://caddy
+YAML
+
+stage=config
+"${q[@]}" config --quiet >"$tmp/log" 2>&1
+"${v[@]}" config --format json >"$tmp/config" 2>"$tmp/log"
+python3 -c 'import json,sys; assert all(not x.get("ports") for x in json.load(open(sys.argv[1]))["services"].values())' "$tmp/config"
+
+stage=quickstart
+"${q[@]}" run --build --rm -T inbox >"$tmp/inbox" 2>"$tmp/log"
+python3 - "$tmp/inbox" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+try:
+    raw = Path(sys.argv[1]).read_text()
+    events = [line[6:] for line in raw.splitlines() if line.startswith("data: ")]
+    reply = json.loads(events[-1] if events else raw)["result"]
+    page = json.loads(reply["content"][0]["text"])
+    returned, total = page["returned"], page["total"]
+    assert not reply.get("isError")
+    assert type(returned) is int and type(total) is int
+    assert 0 <= returned == len(page["items"]) <= min(5, total)
+except Exception:
+    sys.exit("Invalid MCP page; raw output withheld.")
+print(f"QUICKSTART_OK returned={returned} total={total}")
+PY
+"${q[@]}" down -v >"$tmp/log" 2>&1
+
+stage=vps
+"${v[@]}" up -d --wait --wait-timeout 300 >"$tmp/log" 2>&1
+"${v[@]}" exec -T things-mcp /usr/local/bin/things-server healthcheck >"$tmp/log" 2>&1
+"${v[@]}" exec -T caddy wget -q -O /dev/null http://caddy/ >"$tmp/log" 2>&1
+echo 'VPS_SMOKE_OK mcp_health=pass caddy_to_pocket_id=pass published_ports=0'
