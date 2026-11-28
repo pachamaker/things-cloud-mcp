@@ -201,5 +201,6 @@ jobs:
           THINGS_SANDBOX_PASSWORD: ${{ secrets.THINGS_SANDBOX_PASSWORD }}
           THINGS_E2E_REQUIRE_RUN: "1"
         run: |
+          set -o pipefail
           go test -tags e2e -run '^TestSandboxReadInbox$' -count=1 -v -timeout 5m ./server
           python3 tests/read-inbox-quickstart.py | tee -a "$GITHUB_STEP_SUMMARY"
