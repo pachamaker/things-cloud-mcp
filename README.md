@@ -32,6 +32,29 @@ The MCP result wraps the page as JSON text in a content block. For example, an e
 
 The read-only [sandbox smoke test](https://github.com/pachamaker/things-cloud-mcp/actions/runs/46122026623) verified the Inbox call via a local Streamable HTTP MCP client on a Linux runner. It returned 5 of 18 test tasks with zero commit attempts. The hosted-client path is covered separately below.
 
+## Try Inbox with Docker Compose
+
+From the repository root, create `secrets/sandbox.env` with
+`THINGS_USERNAME` and `THINGS_PASSWORD` for a dedicated test account.
+Keep this file private and out of Git. Then run:
+
+```bash
+docker compose -f compose.quickstart.yaml run --build --rm inbox
+```
+
+The curl container shares the MCP container's loopback. No host port is
+published. The command prints the MCP response from the test account.
+Check the response for `error` or `isError: true`.
+
+Stop the local stack with:
+
+```bash
+docker compose -f compose.quickstart.yaml down
+```
+
+This keeps the test SQLite volume for the next run. Compose configuration
+is validated separately from the sandbox runtime check above.
+
 ## Connect a remote client
 
 For ChatGPT web or another compatible remote MCP client, follow the [VPS setup and verification matrix](docs/deployment/vps.md#client-and-proxy-verification). Remote access requires HTTPS and owner-scoped OAuth 2.1. The local quickstart listens on loopback.

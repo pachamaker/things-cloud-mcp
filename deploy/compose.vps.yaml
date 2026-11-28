@@ -1,0 +1,41 @@
+services:
+  caddy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [edge]
+
+  things-mcp:
+    image: ghcr.io/pachamaker/things-cloud-mcp:v2.0.1
+    restart: unless-stopped
+    env_file: ./secrets/things.env
+    volumes:
+      - things-data:/data
+    networks: [edge]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # The image brings its own HEALTHCHECK (`things-server healthcheck`).
+
+  pocket-id:
+    image: ghcr.io/pocket-id/pocket-id:v2.19.2
+    restart: unless-stopped
+    env_file: ./secrets/pocket-id.env
+    environment:
+      APP_URL: https://auth.example.com
+      TRUST_PROXY: "true"
+    volumes:
+      - pocket-id-data:/app/data
+    networks: [edge]
+
+networks:
+  edge: {}
+
+volumes:
+  caddy-data: {}
+  caddy-config: {}
+  things-data: {}
+  pocket-id-data: {}
