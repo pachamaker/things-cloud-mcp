@@ -95,7 +95,19 @@ for service in caddy things-mcp pocket-id; do
   fi
 done
 stage=vps_start
-"${v[@]}" up -d --wait --wait-timeout 300 >"$tmp/log" 2>&1
+if ! "${v[@]}" up -d --wait --wait-timeout 300 >"$tmp/log" 2>&1; then
+  "${v[@]}" ps -a --format '{{.Service}} state={{.State}} health={{.Health}} exit={{.ExitCode}}'
+  for service in caddy things-mcp pocket-id; do
+    "${v[@]}" logs --no-color "$service" >"$tmp/service-log" 2>&1 || true
+    for kind in 'permission denied' 'read-only file system' 'APP_URL' 'ENCRYPTION_KEY' 'bind:' '429'; do
+      if grep -qiF "$kind" "$tmp/service-log"; then
+        printf 'VPS_DIAGNOSTIC service=%s matched=%s\n' "$service" "$kind"
+      fi
+    done
+  done
+  echo 'COMPOSE_FAILED stage=vps_start' >&2
+  exit 1
+fi
 stage=vps_mcp_health
 "${v[@]}" exec -T things-mcp /usr/local/bin/things-server healthcheck >"$tmp/log" 2>&1
 stage=vps_caddy_proxy
