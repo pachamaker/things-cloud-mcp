@@ -59,8 +59,20 @@ from pathlib import Path
 
 try:
     raw = Path(sys.argv[1]).read_text()
-    events = [line[6:] for line in raw.splitlines() if line.startswith("data: ")]
-    reply = json.loads(events[-1] if events else raw)["result"]
+    # Compose can print build progress before curl's JSON or SSE response.
+    replies = []
+    for line in raw.splitlines():
+        if line.startswith("data:"):
+            line = line[5:].lstrip()
+        try:
+            candidate = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(candidate, dict) and candidate.get("jsonrpc") == "2.0" and candidate.get("id") == 1:
+            replies.append(candidate)
+    if len(replies) != 1 or "result" not in replies[0]:
+        sys.exit(f"Missing MCP result; matched replies={len(replies)}")
+    reply = replies[0]["result"]
     page = json.loads(reply["content"][0]["text"])
     returned, total = page["returned"], page["total"]
     assert not reply.get("isError")
