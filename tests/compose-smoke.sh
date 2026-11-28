@@ -84,8 +84,20 @@ print(f"QUICKSTART_OK returned={returned} total={total}")
 PY
 "${q[@]}" down -v >"$tmp/log" 2>&1
 
-stage=vps
+stage=vps_pull
+for service in caddy things-mcp pocket-id; do
+  if ! "${v[@]}" pull "$service" >"$tmp/log" 2>&1; then
+    reason=unknown
+    if grep -qiE 'denied|unauthorized' "$tmp/log"; then reason=registry_access; fi
+    if grep -qiE 'manifest unknown|not found' "$tmp/log"; then reason=image_not_found; fi
+    printf 'COMPOSE_FAILED stage=vps_pull service=%s reason=%s\n' "$service" "$reason" >&2
+    exit 1
+  fi
+done
+stage=vps_start
 "${v[@]}" up -d --wait --wait-timeout 300 >"$tmp/log" 2>&1
+stage=vps_mcp_health
 "${v[@]}" exec -T things-mcp /usr/local/bin/things-server healthcheck >"$tmp/log" 2>&1
+stage=vps_caddy_proxy
 "${v[@]}" exec -T caddy wget -q -O /dev/null http://caddy/ >"$tmp/log" 2>&1
 echo 'VPS_SMOKE_OK mcp_health=pass caddy_to_pocket_id=pass published_ports=0'
