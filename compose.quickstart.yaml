@@ -1,0 +1,30 @@
+name: things-inbox-demo
+services:
+  things-mcp:
+    build: .
+    env_file: ./secrets/sandbox.env
+    environment:
+      INSECURE_NO_AUTH_LOCAL_ONLY: "true"
+      ENABLE_WRITES: "false"
+      PORT: "8080"
+    volumes:
+      - sandbox-data:/data
+  inbox:
+    image: curlimages/curl:8.17.0
+    network_mode: service:things-mcp
+    depends_on:
+      things-mcp:
+        condition: service_healthy
+    command:
+      - --fail-with-body
+      - --silent
+      - --show-error
+      - http://127.0.0.1:8080/mcp
+      - -H
+      - "Content-Type: application/json"
+      - -H
+      - "Accept: application/json, text/event-stream"
+      - --data
+      - '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"things_list_inbox","arguments":{"limit":5}}}'
+volumes:
+  sandbox-data: {}

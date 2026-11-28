@@ -178,51 +178,19 @@ install -d -m 0700 secrets
 )
 ```
 
-`compose.yaml`:
+Copy [the VPS Compose template](../../deploy/compose.vps.yaml) to
+`/opt/things-mcp/compose.yaml`. Create the adjacent `secrets/` directory and
+`Caddyfile` as described here. Replace the example Pocket ID URL and select
+the exact MCP release tag you intend to run. The pinned reference versions
+in the template are preserved from this guide.
 
-```yaml
-services:
-  caddy:
-    image: caddy:2.11.9-alpine
-    restart: unless-stopped
-    ports: ["80:80", "443:443"]
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy-data:/data
-      - caddy-config:/config
-    networks: [edge]
+Validate the filled configuration without printing interpolated credentials:
 
-  things-mcp:
-    image: ghcr.io/pachamaker/things-cloud-mcp:v2.0.1
-    restart: unless-stopped
-    env_file: ./secrets/things.env
-    volumes:
-      - things-data:/data
-    networks: [edge]
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    # The image brings its own HEALTHCHECK (`things-server healthcheck`).
-
-  pocket-id:
-    image: ghcr.io/pocket-id/pocket-id:v2.19.2
-    restart: unless-stopped
-    env_file: ./secrets/pocket-id.env
-    environment:
-      APP_URL: https://auth.example.com
-      TRUST_PROXY: "true"
-    volumes:
-      - pocket-id-data:/app/data
-    networks: [edge]
-
-networks:
-  edge: {}
-
-volumes:
-  caddy-data: {}
-  caddy-config: {}
-  things-data: {}
-  pocket-id-data: {}
+```bash
+cd /opt/things-mcp
+docker compose config --quiet
 ```
+
 
 ## 5. Bootstrap Pocket ID before starting MCP
 
