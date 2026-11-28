@@ -42,7 +42,7 @@ services:
       INSECURE_NO_AUTH_LOCAL_ONLY: "true"
   pocket-id:
     environment:
-      APP_URL: http://caddy
+      APP_URL: https://auth.example.com
 YAML
 
 stage=config
@@ -111,5 +111,5 @@ fi
 stage=vps_mcp_health
 "${v[@]}" exec -T things-mcp /usr/local/bin/things-server healthcheck >"$tmp/log" 2>&1
 stage=vps_caddy_proxy
-"${v[@]}" exec -T caddy wget -q -O /dev/null http://caddy/ >"$tmp/log" 2>&1
+"${v[@]}" exec -T caddy wget -q -O /dev/null http://caddy/.well-known/openid-configuration >"$tmp/log" 2>&1
 echo 'VPS_SMOKE_OK mcp_health=pass caddy_to_pocket_id=pass published_ports=0'
