@@ -7,19 +7,19 @@ Connect any LLM client that supports custom remote MCP servers over Streamable H
 and can authorize with your OAuth 2.1 provider. Support for local MCP over `stdio`
 alone is insufficient. ChatGPT and Claude are setup examples.
 
-> **Verified deployment.** The maintainer ran Things Cloud MCP v2.0.1 and Pocket ID
-> v2.19.2 in Docker Compose on a Linux VPS. Cloudflare proxied HTTPS to Nginx on the
-> VPS, and Nginx forwarded requests to both services on loopback. Scoped Cloudflare Access
-> policies allowed machine-to-machine OAuth and MCP requests to reach the services
-> while keeping Pocket ID administration behind Access. ChatGPT web used a confidential
-> OAuth client with PKCE, PAR disabled, and passkey sign-in. The maintainer verified
-> task lookup against the VPS mirror with `things.read`. After enabling writes and
-> reauthorizing with `things.write`, the maintainer created one ordinary Inbox task
-> through ChatGPT and confirmed it in Things for Mac and in the mirror.
->
-> Caddy is the reference setup below. A clean install using it, Claude, and mobile
-> clients are outside the recorded end-to-end verification. Use a sandbox Things account
-> for your first connection and follow §6.3.
+## Client and proxy verification
+
+| Client | Proxy / transport | Versions | Recorded verification |
+| --- | --- | --- | --- |
+| ChatGPT web | Cloudflare HTTPS → Nginx → loopback | MCP v2.0.1, Pocket ID v2.19.2 | OAuth passkey sign-in with PKCE and PAR disabled, task lookup with `things.read`, ordinary Inbox creation with `things.write` confirmed in Things for Mac and the mirror. |
+| MCP Go client on GitHub Actions | Local loopback Streamable HTTP | Source commit `439d7bd`, Linux runner | Sandbox Inbox read; 5 of 18 tasks returned, zero commit attempts. [Action run](https://github.com/pachamaker/things-cloud-mcp/actions/runs/46122026623). |
+| Compatible remote client | Caddy reference configuration | No verified version recorded | Clean setup unverified end to end. |
+| Claude and mobile MCP clients | No verified proxy combination recorded | No verified version recorded | Client sign-in and round trip unverified end to end. |
+
+The verified VPS used Docker Compose and scoped Cloudflare Access policies that
+allowed machine-to-machine OAuth and MCP traffic while keeping Pocket ID
+administration behind Access. Use a sandbox Things account for your first
+connection and follow §6.3.
 
 ## Cloudflare is optional
 
