@@ -20,7 +20,7 @@ on:
       mode:
         description: Sandbox suite to run
         type: choice
-        options: [full, rollback, capture-heading, heading]
+        options: [full, rollback, capture-heading, heading, read-inbox]
         default: full
   schedule:
     # Once a day, far from 00:00 UTC: the job leaves THINGS_TIMEZONE unset, so
@@ -182,3 +182,22 @@ jobs:
           THINGS_SANDBOX_PASSWORD: ${{ secrets.THINGS_SANDBOX_PASSWORD }}
           THINGS_E2E_REQUIRE_RUN: "1"
         run: go test -tags 'e2e heading' -run '^TestSandboxHeadingCleanup$' -count=1 -v -timeout 5m ./server
+
+  read-inbox:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'read-inbox' }}
+    runs-on: ubuntu-latest
+    environment: things-sandbox
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: Read sandbox Inbox via MCP
+        env:
+          THINGS_SANDBOX_USERNAME: ${{ secrets.THINGS_SANDBOX_USERNAME }}
+          THINGS_SANDBOX_PASSWORD: ${{ secrets.THINGS_SANDBOX_PASSWORD }}
+          THINGS_E2E_REQUIRE_RUN: "1"
+        run: go test -tags e2e -run '^TestSandboxReadInbox$' -count=1 -v -timeout 5m ./server
