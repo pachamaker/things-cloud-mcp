@@ -21,19 +21,25 @@ import (
 // ---------------------------------------------------------------------------
 
 type taskOutput struct {
-	UUID         string   `json:"uuid"`
-	Title        string   `json:"title"`
-	Note         string   `json:"note,omitempty"`
-	Status       string   `json:"status"`
-	Type         string   `json:"type"`
-	CompletedAt  string   `json:"completed_at,omitempty"`
-	Deadline     string   `json:"deadline,omitempty"`
-	ScheduledFor string   `json:"scheduled_for,omitempty"`
-	ProjectID    string   `json:"project_id,omitempty"`
-	HeadingID    string   `json:"heading_id,omitempty"`
-	HeadingTitle string   `json:"heading_title,omitempty"`
-	AreaID       string   `json:"area_id,omitempty"`
-	Tags         []string `json:"tags,omitempty"`
+	UUID           string   `json:"uuid"`
+	Version        string   `json:"version,omitempty"`
+	Title          string   `json:"title"`
+	Note           string   `json:"note,omitempty"`
+	Status         string   `json:"status"`
+	Type           string   `json:"type"`
+	Index          int      `json:"index"`
+	InTrash        bool     `json:"in_trash"`
+	TrashSource    string   `json:"trash_source"`
+	ScheduleState  string   `json:"schedule_state"`
+	RecurrenceKind string   `json:"recurrence_kind"`
+	CompletedAt    string   `json:"completed_at,omitempty"`
+	Deadline       string   `json:"deadline,omitempty"`
+	ScheduledFor   string   `json:"scheduled_for,omitempty"`
+	ProjectID      string   `json:"project_id,omitempty"`
+	HeadingID      string   `json:"heading_id,omitempty"`
+	HeadingTitle   string   `json:"heading_title,omitempty"`
+	AreaID         string   `json:"area_id,omitempty"`
+	Tags           []string `json:"tags,omitempty"`
 	// Repeating is "template" for the hidden template of a repeating to-do or
 	// project and "instance" for a to-do or project it generated (KI-05).
 	Repeating string `json:"repeating,omitempty"`
@@ -65,10 +71,26 @@ type checklistOutput struct {
 
 func formatTask(t *things.Task) taskOutput {
 	o := taskOutput{
-		UUID:  t.UUID,
-		Title: t.Title,
-		Note:  t.Note,
-		Tags:  t.TagIDs,
+		UUID:           t.UUID,
+		Title:          t.Title,
+		Note:           t.Note,
+		Tags:           t.TagIDs,
+		Index:          t.Index,
+		InTrash:        t.InTrash,
+		TrashSource:    "none",
+		ScheduleState:  "unknown",
+		RecurrenceKind: "none",
+	}
+	if t.InTrash {
+		o.TrashSource = "direct"
+	}
+	switch t.Schedule {
+	case things.TaskScheduleInbox:
+		o.ScheduleState = "inbox"
+	case things.TaskScheduleAnytime:
+		o.ScheduleState = "anytime"
+	case things.TaskScheduleSomeday:
+		o.ScheduleState = "someday"
 	}
 	switch t.Status {
 	case things.TaskStatusPending:
@@ -94,6 +116,7 @@ func formatTask(t *things.Task) taskOutput {
 	}
 	if d := calendarDay(t.ScheduledDate); d != nil {
 		o.ScheduledFor = d.Format("2006-01-02")
+		o.ScheduleState = "scheduled"
 	}
 	if len(t.ParentTaskIDs) > 0 {
 		o.ProjectID = t.ParentTaskIDs[0]
@@ -109,6 +132,9 @@ func formatTask(t *things.Task) taskOutput {
 		o.Repeating = "template"
 	case t.IsRepeatingInstance():
 		o.Repeating = "instance"
+	}
+	if o.Repeating != "" {
+		o.RecurrenceKind = o.Repeating
 	}
 	return o
 }
@@ -271,6 +297,12 @@ func mcpEditTask(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResul
 	if err != nil {
 		return mcp.NewToolResultError("uuid is required"), nil
 	}
+	args := req.GetArguments()
+	_, hasRequestID := args["request_id"]
+	_, hasVersion := args["expected_version"]
+	if hasRequestID || hasVersion {
+		return mcpGuardedMoveTask(req, uuid), nil
+	}
 	if err := editTask(EditTaskRequest{
 		UUID:       uuid,
 		Title:      req.GetString("title", ""),
@@ -398,6 +430,12 @@ func mcpCreateHeading(_ context.Context, req mcp.CallToolRequest) (*mcp.CallTool
 	title, err := req.RequireString("title")
 	if err != nil {
 		return mcp.NewToolResultError("title is required"), nil
+	}
+	args := req.GetArguments()
+	_, hasRequestID := args["request_id"]
+	_, hasVersion := args["expected_version"]
+	if hasRequestID || hasVersion {
+		return mcpGuardedCreateHeading(req, title), nil
 	}
 	uuid, err := createHeading(title, req.GetString("project", ""))
 	if err != nil {
@@ -810,6 +848,8 @@ func newMCPHandler(writes bool) http.Handler {
 		mcp.WithString("tags",
 			mcp.Description("New comma-separated tag UUIDs (replaces existing)"),
 		),
+		mcp.WithString("request_id", mcp.Description("Stable ID for a guarded project/heading move.")),
+		mcp.WithString("expected_version", mcp.Description("Task detail version, required with request_id.")),
 	), mcpEditTask)
 
 	addWrite(mcp.NewTool("things_trash_task",
@@ -903,7 +943,11 @@ func newMCPHandler(writes bool) http.Handler {
 		mcp.WithString("project",
 			mcp.Description("Project UUID to add the heading to"),
 		),
+		mcp.WithString("request_id", mcp.Description("Stable ID for a guarded create. Reuse it after a timeout.")),
+		mcp.WithString("expected_version", mcp.Description("Project list revision, required with request_id.")),
 	), mcpCreateHeading)
+
+	registerProjectTriageTools(addWrite)
 
 	addWrite(mcp.NewTool("things_create_project",
 		mcp.WithDescription("Create a new project in Things"),

@@ -647,7 +647,7 @@ func trashOrder(tp int64) int {
 	}
 }
 
-// cleanupRun trashes every to-do, heading and project the run created. It is
+// cleanupRun trashes run-owned to-dos, projects and empty headings. It is
 // idempotent and runs from t.Cleanup too, so a failed run still cleans up;
 // leftovers of runs killed by a timeout go to TestSandboxCleanupLeftovers.
 func (h *sandboxHarness) cleanupRun(t *testing.T) {
@@ -684,7 +684,7 @@ func (h *sandboxHarness) cleanupRun(t *testing.T) {
 
 	trashed, failed := 0, 0
 	for _, o := range tasks {
-		if task, err := mirrorState().Task(o.UUID); err == nil && task != nil && task.InTrash {
+		if task, err := mirrorState().Task(o.UUID); err == nil && task != nil && (task.InTrash || skipSandboxHeadingTrash(t, task)) {
 			continue
 		}
 		if err := h.trash(o.UUID); err != nil {
@@ -698,6 +698,23 @@ func (h *sandboxHarness) cleanupRun(t *testing.T) {
 	if len(manual) > 0 {
 		t.Logf("cleanup: areas and tags cannot be deleted through the server (no verified write); delete the ones titled %q… in the Things app when they pile up: %s", h.prefix, strings.Join(manual, ", "))
 	}
+}
+
+// A nonempty heading stays linked to its project when the project goes to Trash.
+func skipSandboxHeadingTrash(t *testing.T, task *things.Task) bool {
+	t.Helper()
+	if task.Type != things.TaskTypeHeading {
+		return false
+	}
+	members, err := mirrorState().TasksUnderHeading(task.UUID, sync.QueryOpts{IncludeCompleted: true, IncludeTrashed: true})
+	if err != nil {
+		t.Fatalf("cleanup: look up heading members: %v", err)
+	}
+	if len(members) != 0 {
+		t.Logf("cleanup: leaving nonempty heading %s in its project", task.UUID)
+		return true
+	}
+	return false
 }
 
 // trash goes through /mcp and falls back to the write function directly.

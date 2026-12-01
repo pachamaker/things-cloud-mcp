@@ -130,11 +130,16 @@ func TestSandboxHeadingCleanup(t *testing.T) {
 	sort.SliceStable(leftovers, func(i, j int) bool {
 		return trashOrder(int64(leftovers[i].Type)) < trashOrder(int64(leftovers[j].Type))
 	})
+	trashed := 0
 	for _, task := range leftovers {
+		if skipSandboxHeadingTrash(t, task) {
+			continue
+		}
 		h.firewall.own(task.UUID, "Task6")
 		h.act(t, "things_trash_task", map[string]any{"uuid": task.UUID}, "trashed")
+		trashed++
 	}
-	t.Logf("heading cleanup: trashed %d objects of this exact run", len(leftovers))
+	t.Logf("heading cleanup: trashed %d objects of this exact run", trashed)
 }
 
 func headingRunTitle(title, runID string) bool {

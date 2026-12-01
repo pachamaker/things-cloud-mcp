@@ -118,6 +118,9 @@ func (f *mirrorFile) reset() error {
 	if f.closed {
 		return errMirrorClosed
 	}
+	if err := advanceTriageEpoch(f.path); err != nil {
+		return fmt.Errorf("invalidate guarded request replays: %w", err)
+	}
 	if f.open {
 		if err := f.syncer.Close(); err != nil {
 			log.Printf("[MIRROR] closing the old mirror: %v", err)

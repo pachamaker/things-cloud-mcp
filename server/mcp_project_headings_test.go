@@ -155,3 +155,49 @@ func TestProjectHeadings_KI13_ByteLimitedWalk(t *testing.T) {
 		t.Fatalf("byteLimited=%v tasks=%d", byteLimited, len(seen))
 	}
 }
+
+func TestProjectTriageReadsTaskState(t *testing.T) {
+	fixture := listMirror{
+		{UUID: "project", Type: things.TaskTypeProject},
+		{UUID: "heading", Type: things.TaskTypeHeading, ParentTaskIDs: []string{"project"}, InTrash: true},
+		{UUID: "instance", ActionGroupIDs: []string{"heading"}, RecurrenceIDs: []string{"template"}, Schedule: things.TaskScheduleSomeday, Index: -8},
+		{UUID: "direct-trash", InTrash: true, Schedule: things.TaskScheduleAnytime},
+		{UUID: "scheduled", Schedule: things.TaskScheduleSomeday, ScheduledDate: dayAt(2026, 12, 4)},
+	}
+	useProjectHeadingFixture(t, fixture)
+	for _, tc := range []struct {
+		id, trash, schedule, recurrence string
+		inTrash                         bool
+		index                           int
+	}{
+		{"instance", "inherited", "someday", "instance", true, -8},
+		{"direct-trash", "direct", "anytime", "none", true, 0},
+		{"scheduled", "none", "scheduled", "none", false, 0},
+	} {
+		res := registeredRead(t, "things_get_task", map[string]any{"uuid": tc.id})
+		var got map[string]any
+		payload := readJSON(t, res, &got)
+		if tc.id == "instance" && (got["project_id"] != "project" || got["heading_id"] != "heading") {
+			t.Errorf("task with agr and no pr lost its project: %s", payload)
+		}
+		if res.IsError || got["status"] != "open" || got["in_trash"] != tc.inTrash ||
+			got["trash_source"] != tc.trash || got["schedule_state"] != tc.schedule ||
+			got["recurrence_kind"] != tc.recurrence || got["index"] != float64(tc.index) {
+			t.Errorf("%s unexpected detail: %s", tc.id, payload)
+		}
+	}
+}
+
+func TestProjectTriageReadsProjectThroughHeading(t *testing.T) {
+	useProjectHeadingFixture(t, listMirror{
+		{UUID: "project", Type: things.TaskTypeProject},
+		{UUID: "heading", Type: things.TaskTypeHeading, ParentTaskIDs: []string{"project"}},
+		{UUID: "task", ActionGroupIDs: []string{"heading"}},
+	})
+	res := registeredRead(t, "things_list_project_tasks", map[string]any{"project_uuid": "project"})
+	var page readPage[taskSummaryOutput]
+	payload := readJSON(t, res, &page)
+	if res.IsError || len(page.Items) != 1 || page.Items[0].ProjectID != "project" || page.Items[0].HeadingID != "heading" {
+		t.Fatalf("task with agr and no pr lost its placement: %s", payload)
+	}
+}

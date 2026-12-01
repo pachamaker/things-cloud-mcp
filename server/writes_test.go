@@ -16,6 +16,7 @@ var writeToolNames = []string{
 	"things_move_to_today", "things_move_to_anytime", "things_move_to_someday", "things_move_to_inbox",
 	"things_uncomplete_task", "things_untrash_task",
 	"things_create_area", "things_create_tag", "things_create_heading", "things_create_project",
+	"things_edit_heading", "things_delete_heading", "things_reorder_headings", "things_reorder_tasks",
 	"things_create_checklist_item", "things_complete_checklist_item",
 	"things_uncomplete_checklist_item", "things_delete_checklist_item",
 }

@@ -21,14 +21,15 @@ type taskTextOutput struct {
 	Revision           string `json:"revision"`
 }
 
-func boundedTaskDetail(task *things.Task, rev string, s readRevisionState) *mcp.CallToolResult {
-	full := formatTask(task)
+func boundedTaskDetail(full taskOutput, rev string) *mcp.CallToolResult {
 	b, err := json.Marshal(full)
 	if err == nil && len(b) <= maxReadBytes {
 		return boundedReadResult(full)
 	}
-	card := summarizeTask(task)
-	if task.Note != "" {
+	note := full.Note
+	full.Note = ""
+	card := taskSummaryOutput{taskOutput: full, HasNote: note != ""}
+	if note != "" {
 		card.TruncatedFields = []string{"note"}
 	}
 	detail := func(card taskSummaryOutput) any {
@@ -37,13 +38,40 @@ func boundedTaskDetail(task *things.Task, rev string, s readRevisionState) *mcp.
 			NoteCharacters     int    `json:"note_characters"`
 			Revision           string `json:"revision"`
 			DetailInstructions string `json:"detail_instructions"`
-		}{card, utf8.RuneCountInString(task.Note), rev, "Use things_get_task_text(uuid, field=note|title). Start at offset 0 and continue with its returned revision and next_offset. A truncated field is incomplete and must not be used to overwrite stored text."}
+		}{card, utf8.RuneCountInString(note), rev, "Use things_get_task_text(uuid, field=note|title). Start at offset 0 and continue with its returned revision and next_offset. A truncated field is incomplete and must not be used to overwrite stored text."}
 	}
 	card = fitTaskTitle(card, func(candidate taskSummaryOutput) bool {
 		b, e := json.Marshal(detail(candidate))
 		return e == nil && len(b) <= maxReadBytes
 	})
 	return boundedReadResult(detail(card))
+}
+
+func formatTaskDetail(r readModel, task *things.Task) (taskOutput, error) {
+	out := formatTask(task)
+	parents := make(map[string]*things.Task)
+	if !out.InTrash {
+		inherited, err := r.inheritsTrash(task, parents)
+		if err != nil {
+			return taskOutput{}, err
+		}
+		if inherited {
+			out.InTrash = true
+			out.TrashSource = "inherited"
+		}
+	}
+	if out.ProjectID == "" && out.HeadingID != "" {
+		heading, found := parents[out.HeadingID]
+		if !found {
+			var err error
+			heading, err = r.mirror.Task(out.HeadingID)
+			if err != nil {
+				return taskOutput{}, fmt.Errorf("look up heading %s: %w", out.HeadingID, err)
+			}
+		}
+		out.ProjectID = projectOfHeading(heading)
+	}
+	return out, nil
 }
 
 func mcpGetTaskText(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -142,7 +170,12 @@ func mcpReadEntity(tool string, req mcp.CallToolRequest) (*mcp.CallToolResult, e
 			if task == nil {
 				render = func() *mcp.CallToolResult { return readError("not_found", "task not found") }
 			} else {
-				render = func() *mcp.CallToolResult { return boundedTaskDetail(task, rev, s) }
+				detail, e := formatTaskDetail(r, task)
+				if e != nil {
+					return e
+				}
+				detail.Version = rev
+				render = func() *mcp.CallToolResult { return boundedTaskDetail(detail, rev) }
 			}
 		case "things_get_area":
 			reader, ok := r.mirror.(interface {

@@ -56,13 +56,17 @@ See [migration, examples and verification](testing/bounded-mcp-reads.md).
 |------|-------------|------------|
 | `things_create_task` | Create a task | `title` (req), `note`, `when`, `deadline`, `project`, `heading`, `parent_task`, `tags` |
 | `things_create_project` | Create a project | `title` (req), `note`, `when`, `deadline`, `area` |
-| `things_create_heading` | Create a heading in a project | `title` (req), `project` |
+| `things_create_heading` | Create a heading in a project | `title` (req), `project`, optional guarded `request_id` and `expected_version` |
+| `things_edit_heading` | Rename a heading when protocol support is verified | `heading_uuid`, `title`, `request_id`, `expected_version` |
+| `things_delete_heading` | Move an empty heading to Trash. Transfer before trash requires verified protocol support. | `heading_uuid`, `request_id`, `expected_version`, optional `move_to` |
+| `things_reorder_headings` | Set heading order when protocol support is verified | `project_uuid`, `ordered_uuids`, `request_id`, `expected_version` |
+| `things_reorder_tasks` | Set task order in a project or heading when protocol support is verified | `project_uuid`, optional `heading_uuid`, `ordered_uuids`, `request_id`, `expected_version` |
 | `things_create_area` | Create an area | `title` (req), `tags` |
 | `things_create_tag` | Create a tag | `title` (req), `shorthand`, `parent` |
-| `things_edit_task` | Edit a task | `uuid` (req), `title`, `note`, `when`, `deadline`, `project`, `heading`, `parent_task`, `area`, `tags` |
+| `things_edit_task` | Edit a task | `uuid` (req), `title`, `note`, `when`, `deadline`, `project`, `heading`, `parent_task`, `area`, `tags`, optional guarded `request_id` and `expected_version` |
 | `things_complete_task` | Complete a task | `uuid` |
 | `things_uncomplete_task` | Reopen a completed task | `uuid` |
-| `things_trash_task` | Move to trash | `uuid` |
+| `things_trash_task` | Move to trash. A heading must be empty, including of archived, recurring or trashed members. | `uuid` |
 | `things_untrash_task` | Restore from trash | `uuid` |
 | `things_move_to_today` | Schedule for today | `uuid` |
 | `things_move_to_anytime` | Move to anytime | `uuid` |
@@ -135,3 +139,50 @@ configuration. Former `/api/*` routes return `404`. Migrate scripts that use tho
 routes to MCP tool calls before upgrading.
 
 See [how MCP tools sync with Things Cloud](endpoints-and-things-cloud.md).
+
+### Task state and project order
+
+Task summaries and detail report `index` (Things Cloud's container index),
+`schedule_state` (`inbox`, `anytime`, `someday`, `scheduled` or `unknown`),
+and `recurrence_kind` (`none`, `template` or `instance`). Scheduling state
+describes stored placement. A separate Things view such as Today can include
+items from more than one schedule state.
+
+Task detail and project task listings resolve `project_id` through the heading
+when Things stores only a heading link on the task.
+
+Task detail also reports effective `in_trash` and `trash_source`
+(`none`, `direct` or `inherited`). Completion status is independent of
+trash membership. For example, an open task can inherit trash membership
+from its project. Collections that exclude Trash omit these items.
+
+When trashing an empty heading, a concurrent history change can abort the
+write. Reread the heading and confirm its state before retrying. Heading
+assignment and project reordering are governed by the protocol evidence
+requirements in [KI-45 and the project triage notes](known-issues.md).
+
+### Guarded project writes
+
+Use a fresh `things_get_task` detail `version` for heading rename, empty
+heading deletion, or guarded task relocation. For ordering or guarded heading
+creation use `revision` from `things_list_project_tasks`. Pass the value as
+`expected_version` and choose one stable `request_id` for the intended write.
+For `things_edit_task`, the guarded form accepts a move via `project` or
+`heading`. Send text, date and tag edits as separate calls.
+
+After a timeout, retry with the **original request ID, version and arguments**.
+The server stores the request in the data directory before attempting a commit.
+A replay reconciles the original history slot and never rebases the action
+automatically. If the slot contains a different confirmed commit, reread the
+target before choosing a new request ID. Keep the request ledger alongside the
+data directory across restarts. Like the local mirror, it can contain heading
+titles. Heading creation through the legacy signature can still create duplicates
+when the client repeats an ambiguous request without a request ID.
+
+The real Cloud writer currently supports guarded moves into a project without
+a heading and guarded trash of an empty heading. Changing order, renaming a
+heading, transferring tasks as part of heading deletion, guarded heading
+assignment, and guarded heading creation return a protocol limitation until
+their specific write shapes are validated. The existing unguarded heading
+assignment retains its KI-45 limitation. The test binary exercises candidate
+encoders against in-memory fake Cloud. No setting enables them in the server.

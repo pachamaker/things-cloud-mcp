@@ -352,3 +352,18 @@ Bootstrap: the new workflow must first exist on a protected/allowed branch.
 A draft feature PR is not authority to weaken environment protection or merge
 unverified protocol writes. A separate capture-only change can be reviewed and
 merged first if needed; capture alone cannot certify Mac/iOS sync and restart.
+
+## Project triage without the Things app
+
+The focused fake-cloud test executes candidate rename, reorder and atomic
+transfer-and-trash encoders through Streamable HTTP MCP. It checks read-back,
+field and checklist preservation, and replay using the original request ID.
+Run it without account credentials:
+
+```bash
+THINGS_E2E_RUN_ID=e2e-project-triage THINGS_E2E_REQUIRE_RUN=1 go test -tags 'e2e heading fakecloud' -run '^TestSandboxProjectTriageCandidate$' -count=1 ./server
+```
+
+The regular Go suite covers dropped replies before and after append,
+process restart, stale versions, history truncation, read-back failure and
+long notes. The fake Cloud run does not establish a native wire encoding.

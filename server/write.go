@@ -717,15 +717,83 @@ func trashTask(uuid string) error {
 	if err := validateUUID("uuid", uuid); err != nil {
 		return err
 	}
-	if err := precheck(func(m mirrorLookup) error { return checkTrash(m, uuid) }); err != nil {
+	var heading bool
+	if err := precheck(func(m mirrorLookup) error {
+		task, err := trashTarget(m, uuid)
+		if err == nil {
+			heading = task.Type == thingscloud.TaskTypeHeading
+		}
+		return err
+	}); err != nil {
 		return err
 	}
 	u := newTaskUpdate().trash(true)
 	env := writeEnvelope{id: uuid, action: 1, kind: "Task6", payload: u.build()}
+	if heading {
+		return trashEmptyHeading(env)
+	}
 	if err := historyWrite(env); err != nil {
 		return err
 	}
 	syncAfterWrite()
+	return nil
+}
+
+func trashEmptyHeading(env writeEnvelope) error {
+	var snapshot readRevisionState
+	if err := mirror.withRead(func(r readModel, s readRevisionState) error {
+		heading, err := trashTarget(r.mirror, env.id)
+		if err != nil {
+			return err
+		}
+		if heading.Type != thingscloud.TaskTypeHeading {
+			return invalidInputf("object is no longer a heading")
+		}
+		snapshot = s
+		return trashHeadingAt(env, s.Identity)
+	}); err != nil {
+		if errors.Is(err, errTriageConflict) {
+			_, _ = mirror.SyncNow()
+		}
+		return err
+	}
+	if _, err := mirror.SyncNow(); err != nil {
+		return fmt.Errorf("heading trash committed; read-back failed: %w", err)
+	}
+	if err := mirror.withRead(func(r readModel, s readRevisionState) error {
+		if s.Identity.key != snapshot.Identity.key || s.Generation != snapshot.Generation {
+			return fmt.Errorf("account history changed")
+		}
+		task, err := r.Task(env.id)
+		if err != nil {
+			return err
+		}
+		if task == nil || task.Type != thingscloud.TaskTypeHeading || !task.InTrash {
+			return fmt.Errorf("heading not found in trash")
+		}
+		return nil
+	}); err != nil {
+		return fmt.Errorf("heading trash committed; read-back failed: %w", err)
+	}
+	return nil
+}
+
+func trashHeadingAt(env writeEnvelope, identity mirrorIdentity) error {
+	historyMu.Lock()
+	defer historyMu.Unlock()
+	if history.ID != identity.key {
+		return invalidInputf("account history changed; reread the heading before retrying")
+	}
+	// The ancestor must be the same cursor used to verify that the heading is empty.
+	snapshot := *history
+	snapshot.LatestServerIndex = identity.cursor
+	err := snapshot.Write(env)
+	if isConflictError(err) {
+		return fmt.Errorf("%w: reread the heading before retrying", errTriageConflict)
+	}
+	if err != nil {
+		return fmt.Errorf("heading trash outcome unknown; reread the heading before retrying: %w", redactRequestURL(err))
+	}
 	return nil
 }
 
@@ -1009,9 +1077,15 @@ func createHeading(title, projectUUID string) (string, error) {
 	if err := precheck(func(m mirrorLookup) error { return checkRefs(m, taskRefs{Project: projectUUID}) }); err != nil {
 		return "", err
 	}
-	headingUUID := generateUUID()
-	now := nowTs()
+	env := headingCreateEnvelope(title, projectUUID)
+	if err := historyWrite(env); err != nil {
+		return "", err
+	}
+	syncAfterWrite()
+	return env.id, nil
+}
 
+func headingCreateEnvelope(title, projectUUID string) writeEnvelope {
 	pr := []string{}
 	if projectUUID != "" {
 		pr = []string{projectUUID}
@@ -1021,18 +1095,13 @@ func createHeading(title, projectUUID string) (string, error) {
 		Tp: 2, Sr: nil, Dds: nil, Rt: []string{}, Rmd: nil,
 		Ss: 0, Tr: false, Dl: []string{}, Icp: false, St: 1,
 		Ar: []string{}, Tt: title, Do: 0, Lai: nil, Tir: nil,
-		Tg: []string{}, Agr: []string{}, Ix: 0, Cd: now, Lt: false,
+		Tg: []string{}, Agr: []string{}, Ix: 0, Cd: nowTs(), Lt: false,
 		Icc: 0, Md: nil, Ti: 0, Dd: nil, Ato: nil, Nt: emptyNote(),
 		Icsd: nil, Pr: pr, Rp: nil, Acrd: nil, Sp: nil,
 		Sb: 0, Rr: nil, Xx: defaultExtension(),
 	}
 
-	env := writeEnvelope{id: headingUUID, action: 0, kind: "Task6", payload: payload}
-	if err := historyWrite(env); err != nil {
-		return "", err
-	}
-	syncAfterWrite()
-	return headingUUID, nil
+	return writeEnvelope{id: generateUUID(), action: 0, kind: "Task6", payload: payload}
 }
 
 func createProject(title, note, when, deadline, areaUUID string) (string, error) {
