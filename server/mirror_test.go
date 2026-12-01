@@ -32,12 +32,16 @@ const (
 // and the histories it can serve. A history it does not hold answers 404
 // AccountIssue, as Things Cloud does for the key of a reset account.
 type ki28Cloud struct {
-	mu        gosync.Mutex
-	key       string
-	histories map[string][]map[string]json.RawMessage
-	broken    map[string]bool          // items of these histories answer 400
-	hold      map[string]chan struct{} // items of these histories wait for the channel
-	commits   int
+	mu            gosync.Mutex
+	key           string
+	histories     map[string][]map[string]json.RawMessage
+	broken        map[string]bool          // items of these histories answer 400
+	hold          map[string]chan struct{} // items of these histories wait for the channel
+	commits       int
+	acceptCommits bool
+	beforeCommit  func()
+	loseReply     string
+	ancestors     []string
 }
 
 func newKI28Cloud() *ki28Cloud {
@@ -121,7 +125,30 @@ func (c *ki28Cloud) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reply(http.StatusOK, map[string]any{"items": slots[start:end], "current-item-index": len(slots), "schema": 301})
 	case sub == "commit" && r.Method == http.MethodPost:
 		c.commits++
-		reply(http.StatusConflict, map[string]any{})
+		c.ancestors = append(c.ancestors, r.URL.Query().Get("ancestor-index"))
+		if c.beforeCommit != nil {
+			c.beforeCommit()
+			slots = c.histories[key]
+		}
+		if !c.acceptCommits || r.URL.Query().Get("ancestor-index") != strconv.Itoa(len(slots)) {
+			reply(http.StatusConflict, map[string]any{})
+			return
+		}
+		var payload map[string]json.RawMessage
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			reply(http.StatusBadRequest, map[string]any{})
+			return
+		}
+		loss := c.loseReply
+		c.loseReply = ""
+		if loss != "before" {
+			c.histories[key] = append(slots, payload)
+		}
+		if loss != "" {
+			reply(http.StatusOK, map[string]any{"server-head-index": "unreadable"})
+			return
+		}
+		reply(http.StatusOK, map[string]any{"server-head-index": len(slots) + 1})
 	default:
 		reply(http.StatusNotFound, map[string]any{})
 	}
@@ -496,4 +523,91 @@ func TestMirrorFile_KI28_ResetMovesTheWholeDatabase(t *testing.T) {
 	if _, err := os.Stat(path); err != nil {
 		t.Errorf("no fresh mirror in place: %v", err)
 	}
+}
+
+func TestTrashHeadingDoesNotRetryAtNewAncestor(t *testing.T) {
+	cloud := newKI28Cloud()
+	cloud.acceptCommits = true
+	heading := generateUUID()
+	cloud.histories[ki28KeyA] = []map[string]json.RawMessage{{
+		heading: json.RawMessage(`{"t":0,"e":"Task6","p":{"tt":"Heading","tp":2,"st":1}}`),
+	}}
+	member := generateUUID()
+	cloud.beforeCommit = func() {
+		env := fmt.Appendf(nil, `{"t":0,"e":"Task6","p":{"tt":"Concurrent member","tp":0,"st":1,"agr":[%q]}}`, heading)
+		cloud.histories[ki28KeyA] = append(cloud.histories[ki28KeyA], map[string]json.RawMessage{member: env})
+		cloud.beforeCommit = nil
+	}
+	srv := startKI28Server(t, cloud)
+	srv.mustConnect()
+	var req mcp.CallToolRequest
+	req.Params.Arguments = map[string]any{"uuid": heading}
+	result, err := mcpTrashTask(context.Background(), req)
+	message := toolErrorText(t, result, err)
+	cloud.update(func(c *ki28Cloud) {
+		if !strings.Contains(message, "conflict") || len(c.ancestors) != 1 || c.ancestors[0] != "1" {
+			t.Errorf("want conflict with one attempt at ancestor 1, got %q with attempts at %v", message, c.ancestors)
+		}
+	})
+	var got map[string]any
+	readJSON(t, registeredRead(t, "things_get_task", map[string]any{"uuid": heading}), &got)
+	if got["in_trash"] != false {
+		t.Fatalf("concurrent member's heading was trashed: %v", got)
+	}
+	result, err = mcpTrashTask(context.Background(), req)
+	if message := toolErrorText(t, result, err); !strings.Contains(message, "nonempty heading") {
+		t.Fatal(message)
+	}
+	cloud.update(func(c *ki28Cloud) {
+		if c.commits != 1 {
+			t.Errorf("nonempty heading produced a commit attempt")
+		}
+	})
+}
+
+func TestTrashHeadingAndReadBackThroughMCP(t *testing.T) {
+	cloud := newKI28Cloud()
+	cloud.acceptCommits = true
+	heading := generateUUID()
+	cloud.histories[ki28KeyA] = []map[string]json.RawMessage{{
+		heading: json.RawMessage(`{"t":0,"e":"Task6","p":{"tt":"Heading","tp":2,"st":1}}`),
+	}}
+	srv := startKI28Server(t, cloud)
+	srv.mustConnect()
+	var req mcp.CallToolRequest
+	req.Params.Arguments = map[string]any{"uuid": heading}
+	result, err := mcpTrashTask(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.IsError {
+		t.Fatal(toolErrorText(t, result, nil))
+	}
+	var got map[string]any
+	readJSON(t, registeredRead(t, "things_get_task", map[string]any{"uuid": heading}), &got)
+	if got["in_trash"] != true || got["trash_source"] != "direct" || got["status"] != "open" || got["title"] != "Heading" {
+		t.Fatalf("unexpected heading detail: %v", got)
+	}
+}
+
+func TestTrashHeadingWithNativeTrashedMemberMakesNoCommit(t *testing.T) {
+	cloud := newKI28Cloud()
+	heading, member := generateUUID(), generateUUID()
+	cloud.histories[ki28KeyA] = []map[string]json.RawMessage{{
+		heading: json.RawMessage(`{"t":0,"e":"Task7","p":{"tt":"Heading","tp":2,"st":1}}`),
+		member:  fmt.Appendf(nil, `{"t":0,"e":"Task7","p":{"tt":"Trashed member","tp":0,"st":1,"tr":true,"agr":[%q]}}`, heading),
+	}}
+	srv := startKI28Server(t, cloud)
+	srv.mustConnect()
+	var req mcp.CallToolRequest
+	req.Params.Arguments = map[string]any{"uuid": heading}
+	result, err := mcpTrashTask(context.Background(), req)
+	if message := toolErrorText(t, result, err); !strings.Contains(message, "nonempty heading") {
+		t.Fatal(message)
+	}
+	cloud.update(func(c *ki28Cloud) {
+		if c.commits != 0 {
+			t.Errorf("nonempty heading produced %d commit attempts", c.commits)
+		}
+	})
 }

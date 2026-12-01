@@ -382,6 +382,24 @@ func TestSandboxE2E(t *testing.T) {
 		}
 	})
 
+	t.Run("triage_requires_snapshot_and_request_id", func(t *testing.T) {
+		posts := h.cloud.stats().CommitPosts
+		for tool, args := range map[string]map[string]any{
+			"things_edit_heading":     {"heading_uuid": id["heading"], "title": title("rename")},
+			"things_delete_heading":   {"heading_uuid": id["heading"]},
+			"things_reorder_headings": {"project_uuid": id["project"], "ordered_uuids": []string{id["heading"]}},
+			"things_reorder_tasks":    {"project_uuid": id["project"], "ordered_uuids": []string{id["task"]}},
+		} {
+			msg, isErr := h.call(t, tool, args)
+			if !isErr || !strings.Contains(msg, "request_id") {
+				t.Errorf("%s accepted a request without request_id", tool)
+			}
+		}
+		if h.cloud.stats().CommitPosts != posts {
+			t.Fatal("invalid triage call attempted a write")
+		}
+	})
+
 	t.Run("wire", func(t *testing.T) {
 		h.verifyWire(t)
 	})
@@ -527,9 +545,14 @@ func TestSandboxCleanupLeftovers(t *testing.T) {
 			}
 		}
 	}
+	trashed := 0
 	for _, task := range leftovers {
+		if skipSandboxHeadingTrash(t, task) {
+			continue
+		}
 		h.firewall.own(task.UUID, "Task6")
 		h.act(t, "things_trash_task", map[string]any{"uuid": task.UUID}, "trashed")
+		trashed++
 	}
 
 	var manual []string
@@ -551,7 +574,7 @@ func TestSandboxCleanupLeftovers(t *testing.T) {
 			manual = append(manual, fmt.Sprintf("tag %s of run %s", tg.UUID, runOfTitle(tg.Title)))
 		}
 	}
-	t.Logf("trashed %d leftover to-dos, headings and projects", len(leftovers))
+	t.Logf("trashed %d leftover to-dos, headings and projects", trashed)
 	if len(manual) > 0 {
 		t.Logf("delete these in the Things app (no verified delete write for areas and tags): %s", strings.Join(manual, ", "))
 	}

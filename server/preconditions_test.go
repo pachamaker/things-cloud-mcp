@@ -43,6 +43,19 @@ func (f fakeMirror) AllTasks(sync.QueryOpts) ([]*things.Task, error) {
 	return out, nil
 }
 
+func (f fakeMirror) TasksUnderHeading(headingUUID string, opts sync.QueryOpts) ([]*things.Task, error) {
+	var tasks listMirror
+	for _, task := range f.tasks {
+		tasks = append(tasks, *task)
+	}
+	return tasks.TasksUnderHeading(headingUUID, opts)
+}
+
+func checkTrash(m mirrorLookup, uuid string) error {
+	_, err := trashTarget(m, uuid)
+	return err
+}
+
 func (f fakeMirror) ChecklistItems(taskUUID string) ([]*things.CheckListItem, error) {
 	return f.checklists[taskUUID], nil
 }
@@ -339,5 +352,20 @@ func TestWrites_KI01_RepeatingSendsNothing(t *testing.T) {
 		if !isInvalidInput(err) || !strings.Contains(err.Error(), "repeating") {
 			t.Errorf("%s: error = %v, want an invalid-input error about the repeating item", name, err)
 		}
+	}
+}
+
+func TestTrashHeadingRefusesHiddenAndTrashedMembers(t *testing.T) {
+	for _, member := range []things.Task{
+		{UUID: "template", Repeater: &things.RepeaterConfiguration{FrequencyUnit: things.FrequencyUnit(256)}},
+		{UUID: "archived", Status: things.TaskStatusCompleted},
+		{UUID: "trashed", InTrash: true},
+	} {
+		t.Run(member.UUID, func(t *testing.T) {
+			m := newKI10Mirror()
+			member.ActionGroupIDs = []string{"heading"}
+			m.tasks[member.UUID] = &member
+			assertPrecondition(t, checkTrash(m, "heading"), "nonempty heading")
+		})
 	}
 }

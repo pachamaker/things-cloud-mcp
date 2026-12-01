@@ -8,10 +8,15 @@ import (
 	"github.com/arthursoares/things-cloud-sdk/sync"
 )
 
+type trashLookup interface {
+	Task(uuid string) (*things.Task, error)
+	TasksUnderHeading(headingUUID string, opts sync.QueryOpts) ([]*things.Task, error)
+}
+
 // mirrorLookup is the part of the SDK state the write preconditions read
 // (ADR-0004 §3, KI-10). *sync.State implements it.
 type mirrorLookup interface {
-	Task(uuid string) (*things.Task, error)
+	trashLookup
 	Area(uuid string) (*things.Area, error)
 	Tag(uuid string) (*things.Tag, error)
 	AllTasks(opts sync.QueryOpts) ([]*things.Task, error)
@@ -145,7 +150,7 @@ func checkUncomplete(m mirrorLookup, uuid string) error {
 // is verified for every task type (docs/protocol/things-cloud.md §5), so
 // projects and headings are accepted here, unlike in the other *_task tools;
 // repeating ones are not.
-func requireTrashable(m mirrorLookup, uuid string) (*things.Task, error) {
+func requireTrashable(m trashLookup, uuid string) (*things.Task, error) {
 	t, err := m.Task(uuid)
 	if err != nil {
 		return nil, fmt.Errorf("look up item %s: %w", uuid, err)
@@ -159,15 +164,24 @@ func requireTrashable(m mirrorLookup, uuid string) (*things.Task, error) {
 	return t, nil
 }
 
-func checkTrash(m mirrorLookup, uuid string) error {
+func trashTarget(m trashLookup, uuid string) (*things.Task, error) {
 	t, err := requireTrashable(m, uuid)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if t.InTrash {
-		return invalidInputf("%s %s is already in the trash (KI-10)", strings.TrimPrefix(taskTypeName(t.Type), "a "), uuid)
+		return nil, invalidInputf("%s %s is already in the trash (KI-10)", strings.TrimPrefix(taskTypeName(t.Type), "a "), uuid)
 	}
-	return nil
+	if t.Type == things.TaskTypeHeading {
+		members, err := m.TasksUnderHeading(uuid, sync.QueryOpts{IncludeCompleted: true, IncludeTrashed: true})
+		if err != nil {
+			return nil, fmt.Errorf("list members of heading %s: %w", uuid, err)
+		}
+		if len(members) != 0 {
+			return nil, invalidInputf("cannot trash nonempty heading %s: archived, recurring and trashed tasks also count", uuid)
+		}
+	}
+	return t, nil
 }
 
 func checkUntrash(m mirrorLookup, uuid string) error {

@@ -840,5 +840,38 @@ cases has not been verified.
 - **PR validation (2026-11-21):** unit/race tests, build, vet, tidy, staticcheck,
   govulncheck, actionlint, full fakecloud harness and opt-in heading fakecloud suite
   passed locally. No live Actions dispatch or account writes performed.
+- **Read-only sandbox capture (2026-12-01):**
+  [workflow run 46675102635](https://github.com/pachamaker/things-cloud-mcp/actions/runs/46675102635)
+  exported three Task7 creates and made zero commits. The task created under a
+  heading has `agr: [headingUUID]`, `pr: []`, `ar: []` and `ix: 0`. The heading
+  carries the project's ID in `pr`. The capture contains no modify operations,
+  and the current evidence check rejected it. The exact client version is
+  unknown. Read-back now resolves `project_id` through the heading for this
+  native placement shape.
 - **Release gate:** native sandbox capture of creation/assignment and moves,
   fixture comparison, sandbox e2e wire rules/scenarios, Mac+iOS sync and restart.
+
+### Project triage over MCP (KI-06, KI-13, KI-14, KI-45)
+
+- Read task detail for explicit trash membership, scheduling state, recurrence
+  role and the container index. A task may remain open while in Trash.
+- The existing trash command now rejects nonempty headings. For empty headings
+  it submits against the mirror cursor used for validation and returns a conflict
+  if that cursor is stale. It checks trash state after a successful commit.
+- Native sandbox evidence for heading assignment, project ordering and
+  transfers before deleting a heading remains necessary. The current protocol
+  evidence does not establish how to reproduce these operations on native
+  Task7 objects with the supported Task6 writer.
+
+- Guarded requests pin the ancestor and reconcile the original history slot
+  after a timeout, including after process restart. A confirmed request is
+  never written again. The ledger records a mirror reset and checks the
+  predecessor slot before replay, including when a history keeps its key.
+  Reusing a request ID with changed arguments is rejected.
+- The four tool names are registered when writes are enabled. Empty-heading
+  deletion and guarded root project moves use verified write fields. Candidate
+  reorder, rename, heading transfer and guarded heading-create encoders run
+  only under fake-cloud tests. A captured native create includes `rr: null`.
+  Guarded creation omits `rr` per repository rules and still needs verified
+  evidence for that shape. No native capture establishes the other candidate
+  write shapes.

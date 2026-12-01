@@ -9,17 +9,15 @@ import (
 )
 
 func TestTaskDetailNormalAndOversized(t *testing.T) {
-	d, _ := civil.Parse("2026-11-14")
-	s := readRevisionState{Today: d, Timezone: "UTC"}
 	task := &things.Task{UUID: "one", Title: "Title", Note: "full normal note"}
 	var normal map[string]any
-	readJSON(t, boundedTaskDetail(task, "rev", s), &normal)
+	readJSON(t, boundedTaskDetail(formatTask(task), "rev"), &normal)
 	if normal["note"] != task.Note {
 		t.Fatal(normal)
 	}
 	task.Note = strings.Repeat("secret", 10000)
 	var fallback map[string]any
-	text := readJSON(t, boundedTaskDetail(task, "rev", s), &fallback)
+	text := readJSON(t, boundedTaskDetail(formatTask(task), "rev"), &fallback)
 	if strings.Contains(text, "secret") || fallback["truncated_fields"] == nil {
 		t.Fatal(text)
 	}
@@ -30,9 +28,9 @@ func TestTaskDetailNormalAndOversized(t *testing.T) {
 func TestTaskTextChunkReconstruction(t *testing.T) {
 	useReadFixture(t, 0)
 	source := strings.Repeat("界😀\n\"é", 6000)
+	d, _ := civil.Parse("2026-11-14")
 	tasks := listMirror{{UUID: "one", Title: "title", Note: source}}
 	mirror.readSource = func() (readModel, readRevisionState, error) {
-		d, _ := civil.Parse("2026-11-14")
 		return readModel{mirror: tasks}, readRevisionState{Identity: mirrorIdentity{key: "test", cursor: 1}, Today: d, Timezone: "UTC"}, nil
 	}
 	var rebuilt strings.Builder
@@ -72,10 +70,9 @@ func TestTaskTextRevisionChanges(t *testing.T) {
 }
 
 func TestOversizedDetailTitleStillHasTextRetrieval(t *testing.T) {
-	day, _ := civil.Parse("2026-11-14")
 	for _, note := range []string{"", strings.Repeat("note", 20000)} {
 		task := &things.Task{UUID: "task", Title: strings.Repeat("界", 30000), Note: note}
-		result := boundedTaskDetail(task, strings.Repeat("r", 64), readRevisionState{Today: day, Timezone: "Europe/Moscow"})
+		result := boundedTaskDetail(formatTask(task), strings.Repeat("r", 64))
 		var v map[string]any
 		readJSON(t, result, &v)
 		if result.IsError || v["detail_instructions"] == nil {

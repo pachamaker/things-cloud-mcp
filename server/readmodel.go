@@ -131,40 +131,46 @@ func (r readModel) withoutInheritedTrash(tasks []*things.Task) ([]*things.Task, 
 		if t.InTrash {
 			continue
 		}
-		parents := append(append([]string(nil), t.ParentTaskIDs...), t.ActionGroupIDs...)
-		seen := make(map[string]bool)
-		trashed := false
-		for len(parents) != 0 {
-			id := parents[len(parents)-1]
-			parents = parents[:len(parents)-1]
-			if id == "" || seen[id] {
-				continue
-			}
-			seen[id] = true
-			parent, ok := cache[id]
-			if !ok {
-				var err error
-				parent, err = r.mirror.Task(id)
-				if err != nil {
-					return nil, fmt.Errorf("look up parent %s for trash status: %w", id, err)
-				}
-				cache[id] = parent
-			}
-			if parent == nil {
-				continue
-			}
-			if parent.InTrash {
-				trashed = true
-				break
-			}
-			parents = append(parents, parent.ParentTaskIDs...)
-			parents = append(parents, parent.ActionGroupIDs...)
+		trashed, err := r.inheritsTrash(t, cache)
+		if err != nil {
+			return nil, err
 		}
 		if !trashed {
 			out = append(out, t)
 		}
 	}
 	return out, nil
+}
+
+func (r readModel) inheritsTrash(t *things.Task, cache map[string]*things.Task) (bool, error) {
+	parents := append(append([]string(nil), t.ParentTaskIDs...), t.ActionGroupIDs...)
+	seen := make(map[string]bool)
+	for len(parents) != 0 {
+		id := parents[len(parents)-1]
+		parents = parents[:len(parents)-1]
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		parent, ok := cache[id]
+		if !ok {
+			var err error
+			parent, err = r.mirror.Task(id)
+			if err != nil {
+				return false, fmt.Errorf("look up parent %s for trash status: %w", id, err)
+			}
+			cache[id] = parent
+		}
+		if parent == nil {
+			continue
+		}
+		if parent.InTrash {
+			return true, nil
+		}
+		parents = append(parents, parent.ParentTaskIDs...)
+		parents = append(parents, parent.ActionGroupIDs...)
+	}
+	return false, nil
 }
 
 func paged[T any](items []T, err error, opts listOpts) ([]T, error) {

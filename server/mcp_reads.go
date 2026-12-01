@@ -308,9 +308,9 @@ func fitTaskTitle(o taskSummaryOutput, fits func(taskSummaryOutput) bool) taskSu
 }
 
 func summarizeTasks(tasks, headings []*things.Task, tool string, today civil.Date) []taskSummaryOutput {
-	names := make(map[string]string, len(headings))
+	byID := make(map[string]*things.Task, len(headings))
 	for _, h := range headings {
-		names[h.UUID] = h.Title
+		byID[h.UUID] = h
 	}
 	out := make([]taskSummaryOutput, len(tasks))
 	for i, task := range tasks {
@@ -318,7 +318,20 @@ func summarizeTasks(tasks, headings []*things.Task, tool string, today civil.Dat
 		if tool == "things_list_today" {
 			out[i].Evening = inEvening(task, today)
 		}
-		out[i].HeadingTitle = names[out[i].HeadingID]
+		if heading := byID[out[i].HeadingID]; heading != nil {
+			out[i].HeadingTitle = heading.Title
+			if out[i].ProjectID == "" {
+				out[i].ProjectID = projectOfHeading(heading)
+			}
+		}
 	}
 	return out
+}
+
+// Native tasks can retain only the heading link, with no direct project link (KI-45).
+func projectOfHeading(heading *things.Task) string {
+	if heading == nil || heading.Type != things.TaskTypeHeading || len(heading.ParentTaskIDs) != 1 {
+		return ""
+	}
+	return heading.ParentTaskIDs[0]
 }
