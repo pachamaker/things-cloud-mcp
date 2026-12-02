@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	things "github.com/arthursoares/things-cloud-sdk"
 )
 
 type recurrentProjectCandidate struct {
@@ -112,6 +114,31 @@ func sandboxRecurringProjects(live map[string]*foldedEntity) map[string]recurren
 	return projects
 }
 
+// Cross-check raw history membership against the SDK mirror, including
+// projects that are closed or trashed and cannot be moved by the MCP tool.
+func mirrorRepeatProject(m mirrorReader, id string) (string, error) {
+	seen := map[string]bool{}
+	for id != "" && !seen[id] {
+		seen[id] = true
+		task, err := m.Task(id)
+		if err != nil || task == nil {
+			return "", err
+		}
+		if task.Type == things.TaskTypeProject {
+			return id, nil
+		}
+		switch {
+		case len(task.ParentTaskIDs) == 1:
+			id = task.ParentTaskIDs[0]
+		case len(task.ActionGroupIDs) == 1:
+			id = task.ActionGroupIDs[0]
+		default:
+			return "", nil
+		}
+	}
+	return "", nil
+}
+
 func TestDiscoverRecurringProjectSandbox(t *testing.T) {
 	h := startSandboxHarness(t, harnessReadOnly)
 	items, _, err := h.observer.itemsSince(0)
@@ -133,16 +160,54 @@ func TestDiscoverRecurringProjectSandbox(t *testing.T) {
 		}
 	}
 	slices.SortFunc(tests, func(a, b candidateReport) int { return strings.Compare(a.Project, b.Project) })
+	var templates, instances int
+	mirrorProjects := map[string]bool{}
+	if err := mirror.withRead(func(r readModel, _ readRevisionState) error {
+		for _, item := range live {
+			if !hasKindPrefix(item, "Task") {
+				continue
+			}
+			if kind, _ := jsonInt(item.Fields["tp"]); kind != 0 {
+				continue
+			}
+			isTemplate := hasActiveRepeatRule(item)
+			isInstance := slices.ContainsFunc(jsonIDs(item.Fields["rt"]), func(id string) bool {
+				return hasActiveRepeatRule(live[id])
+			})
+			if !isTemplate && !isInstance {
+				continue
+			}
+			if isTemplate {
+				templates++
+			}
+			if isInstance {
+				instances++
+			}
+			project, err := mirrorRepeatProject(r.mirror, item.UUID)
+			if err != nil {
+				return err
+			}
+			if project != "" {
+				mirrorProjects[project] = true
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if templates == 0 {
+		t.Fatal("discovery did not recognize any live recurrence templates")
+	}
 	posts := h.cloud.stats().CommitPosts
 	if posts != 0 {
 		t.Fatalf("read-only discovery attempted %d POSTs", posts)
 	}
-	writeProjectAreaCapture(t, h, struct {
-		Projects   int               `json:"active_projects_with_repeat"`
-		Candidates []candidateReport `json:"test_candidates"`
-		POSTs      int               `json:"post_count"`
-	}{len(projects), tests, posts})
-	t.Logf("discovery summary: %d active projects with recurring children; %d explicitly test-named; zero POSTs", len(projects), len(tests))
+	writeProjectAreaCapture(t, h, map[string]any{
+		"active_projects_with_repeat": len(projects), "test_candidates": tests, "post_count": posts,
+		"templates_inspected": templates, "instances_inspected": instances, "mirror_projects_with_repeat": len(mirrorProjects),
+	})
+	t.Logf("discovery summary: %d templates, %d instances, %d active projects with recurring children, %d projects linked in mirror, %d explicitly test-named; zero POSTs",
+		templates, instances, len(projects), len(mirrorProjects), len(tests))
 }
 
 // Preserve each template and each linked instance found under the project.
