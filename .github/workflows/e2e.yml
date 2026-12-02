@@ -20,7 +20,7 @@ on:
       mode:
         description: Sandbox suite to run
         type: choice
-        options: [full, rollback, capture-heading, heading, read-inbox, compose-smoke]
+        options: [full, rollback, capture-heading, capture-project-area, heading, read-inbox, compose-smoke]
         default: full
   schedule:
     # Once a day, far from 00:00 UTC: the job leaves THINGS_TIMEZONE unset, so
@@ -128,8 +128,8 @@ jobs:
           fi
 
   heading:
-    if: ${{ github.event_name == 'workflow_dispatch' && (inputs.mode == 'capture-heading' || inputs.mode == 'heading') }}
-    name: Heading sandbox (manual)
+    if: ${{ github.event_name == 'workflow_dispatch' && (inputs.mode == 'capture-heading' || inputs.mode == 'capture-project-area' || inputs.mode == 'heading') }}
+    name: Project structure sandbox (manual)
     runs-on: ubuntu-latest
     environment: things-sandbox
     timeout-minutes: 30
@@ -144,6 +144,7 @@ jobs:
           go-version-file: go.mod
           cache: true
       - name: Heading harness self-test (offline)
+        if: ${{ inputs.mode != 'capture-project-area' }}
         env:
           THINGS_E2E_REQUIRE_RUN: "1"
         run: go test -tags 'e2e heading fakecloud' -run '^TestSandboxHeading' -count=1 -timeout 10m ./server
@@ -161,6 +162,25 @@ jobs:
         with:
           name: heading-capture-${{ github.run_id }}
           path: ${{ runner.temp }}/heading-capture.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Project Area capture self-test (offline)
+        if: ${{ inputs.mode == 'capture-project-area' }}
+        run: go test -tags e2e -run '^TestProjectAreaCapture' -count=1 ./server
+      - name: Capture native project Area move (read-only, zero commits)
+        if: ${{ inputs.mode == 'capture-project-area' }}
+        env:
+          THINGS_SANDBOX_USERNAME: ${{ secrets.THINGS_SANDBOX_USERNAME }}
+          THINGS_SANDBOX_PASSWORD: ${{ secrets.THINGS_SANDBOX_PASSWORD }}
+          THINGS_E2E_REQUIRE_RUN: "1"
+          THINGS_E2E_CAPTURE_OUT: ${{ runner.temp }}/project-area-move.json
+        run: go test -tags e2e -run '^TestCaptureProjectAreaMove$' -count=1 -v -timeout 20m ./server
+      - name: Upload sanitized project Area move capture
+        if: ${{ success() && inputs.mode == 'capture-project-area' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: project-area-move-${{ github.run_id }}
+          path: ${{ runner.temp }}/project-area-move.json
           if-no-files-found: error
           retention-days: 7
       - name: Require reviewed native heading evidence (no credentials)

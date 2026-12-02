@@ -875,3 +875,20 @@ cases has not been verified.
   Guarded creation omits `rr` per repository rules and still needs verified
   evidence for that shape. No native capture establishes the other candidate
   write shapes.
+
+### Move an existing project between Areas (ADR-0004, KI-10)
+
+- **Status:** blocked on native protocol evidence. `things_edit_task` intentionally
+  rejects project UUIDs. `things_create_project` sets `ar` at creation, which
+  does not establish the update payload or commit grouping for an existing project.
+- **SDK reference:** the pinned CLI's generic `move-to-area` uses `Task7` and
+  calls `Area().Anytime()`. That sets `ar`, clears `pr` and `agr`, and
+  changes `st`, `sr`, and `tir`. Reusing it for a project would change
+  placement data outside the requested Area link. No existing repository fixture
+  captures a project moved from one Area to another.
+- **Release gate:** record a native sandbox move, verify the wire kind, fields
+  (especially `ar`, `ix`, schedule fields) and all entities in the commit.
+  Implement `things_move_project(project_uuid, area_uuid)` only for a verified
+  write shape. Verify that only the original project changes, that repetition
+  data and descendants remain intact, and that repeating projects are refused.
+  Until then the tool remains unavailable. See the [capture procedure](testing/sandbox-e2e.md#capturing-a-project-move-between-areas).
