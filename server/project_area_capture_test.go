@@ -54,6 +54,24 @@ func TestProjectAreaCapturePreservesMoveFieldsAndSlotSize(t *testing.T) {
 	}
 }
 
+func TestProjectAreaCaptureAcceptsSourceAssignmentAfterCreation(t *testing.T) {
+	items := projectAreaCaptureSeeds()
+	items[2].Payload["ar"] = json.RawMessage(`[]`)
+	source := wireItem{
+		ServerIndex: 3, Action: 1, Kind: "Task7", UUID: areaMoveProjectID,
+		Payload: map[string]json.RawMessage{"ar": json.RawMessage(fmt.Sprintf(`[%q]`, areaMoveSourceID))},
+	}
+	items[3].ServerIndex, items[4].ServerIndex = 4, 4
+	items = append(append(append([]wireItem(nil), items[:3]...), source), items[3:]...)
+	fx, err := buildProjectAreaCapture(items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fx.Items) != 3 || fx.Items[1].Index != 3 || fx.Items[2].Index != 4 {
+		t.Fatalf("source assignment was not retained: %+v", fx.Items)
+	}
+}
+
 func TestProjectAreaCaptureRejectsCreationInDestinationWithoutMove(t *testing.T) {
 	items := projectAreaCaptureSeeds()[:3]
 	items[2].Payload["ar"] = json.RawMessage(fmt.Sprintf(`[%q]`, areaMoveDestinationID))
@@ -95,7 +113,7 @@ func buildProjectAreaCapture(items []wireItem) (captureFixture, error) {
 		}
 		return ""
 	}
-	var create, move *wireItem
+	var create, source, moveSource, move *wireItem
 	area := ""
 	sizes := make(map[int]int)
 	for i := range items {
@@ -106,31 +124,39 @@ func buildProjectAreaCapture(items []wireItem) (captureFixture, error) {
 		}
 		switch it.Action {
 		case 0:
-			create, move = nil, nil
+			create, source, moveSource, move = it, nil, nil, nil
 			area = currentArea(it.Payload)
 			if area == from {
-				create = it
+				source = it
 			}
 		case 1:
 			if _, changed := it.Payload["ar"]; !changed {
 				continue
 			}
 			next := currentArea(it.Payload)
-			if create != nil && area == from && next == to {
-				move = it
+			if area != from && next == from {
+				source = it
+			}
+			if create != nil && source != nil && area == from && next == to {
+				moveSource, move = source, it
 			}
 			area = next
 		case 2:
-			create, move = nil, nil
+			create, source, moveSource, move = nil, nil, nil, nil
 			area = ""
 		}
 	}
 	if create == nil || move == nil || move.ServerIndex <= create.ServerIndex || area != to {
-		return fx, fmt.Errorf("need a project create in the source Area and a separate modify moving it to the destination Area")
+		return fx, fmt.Errorf("need a project created or placed in the source Area and a separate modify moving it to the destination Area")
 	}
 
 	fx.Redacted = []string{}
-	for i, it := range []*wireItem{create, move} {
+	selected := []*wireItem{create}
+	if moveSource != create {
+		selected = append(selected, moveSource)
+	}
+	selected = append(selected, move)
+	for i, it := range selected {
 		payload, err := sanitizeCapturePayload(it.Payload, fmt.Sprintf("items[%d].p", i), func(id string) bool {
 			return id == project || id == from || id == to
 		}, &fx.Redacted)

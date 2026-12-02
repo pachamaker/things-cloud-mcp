@@ -399,7 +399,8 @@ THINGS_E2E_REQUIRE_RUN=1 THINGS_E2E_CAPTURE_OUT=/tmp/project-area-move.json \
 ```
 
 The collector requires separate creation and modification records for the same
-project UUID. It exports only those records and the three selected seed IDs.
+project UUID. It exports only those records, a separate source assignment if
+the client needed one, and the three selected seed IDs.
 It records the number of entities in each history slot. If the move slot
 contains other entities, review their kinds and relationships in the sandbox
 before assuming a project-only commit suffices. Preserve the client version
