@@ -590,11 +590,12 @@ type writeFirewall struct {
 	now func() time.Time
 	loc *time.Location // the server's zone, for the day of a Today placement
 
-	mu         gosync.Mutex
-	mode       firewallMode
-	prefixes   []string
-	owned      map[string]string // uuid → kind
-	violations []string
+	mu              gosync.Mutex
+	mode            firewallMode
+	prefixes        []string
+	owned           map[string]string // uuid → kind
+	violations      []string
+	projectAreaMove [2]string // exact project and destination for a run-owned move
 }
 
 func newWriteFirewall(now func() time.Time, loc *time.Location, titlePrefixes ...string) *writeFirewall {
@@ -622,10 +623,42 @@ func (f *writeFirewall) owns(uuid string) bool {
 	return ok
 }
 
+func (f *writeFirewall) allowProjectAreaMove(project, area string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.mode != firewallWrites || f.owned[project] != "Task6" ||
+		thingscloud.ValidateUUID(project) != nil || thingscloud.ValidateUUID(area) != nil {
+		return errors.New("project Area move requires a guarded run-owned project and a valid destination")
+	}
+	f.projectAreaMove = [2]string{project, area}
+	return nil
+}
+
+// allowsProjectAreaMove is called under the firewall lock.
+func (f *writeFirewall) allowsProjectAreaMove(items []wireItem) bool {
+	if len(items) != 1 || f.projectAreaMove[0] == "" {
+		return false
+	}
+	item := items[0]
+	if item.Kind != "Task7" || item.Action != 1 || item.UUID != f.projectAreaMove[0] || len(item.Payload) != 3 {
+		return false
+	}
+	var areas []string
+	if json.Unmarshal(item.Payload["ar"], &areas) != nil || !slices.Equal(areas, []string{f.projectAreaMove[1]}) {
+		return false
+	}
+	_, validIndex := jsonInt(item.Payload["ix"])
+	modified, validTime := jsonFloat(item.Payload["md"])
+	return validIndex && validTime && modified > 0 && !math.IsInf(modified, 0)
+}
+
 // committed records creates once Things Cloud accepted the commit.
 func (f *writeFirewall) committed(items []wireItem) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.allowsProjectAreaMove(items) {
+		f.projectAreaMove = [2]string{}
+	}
 	for _, it := range items {
 		if it.Action == 0 && it.Kind != "Tombstone2" {
 			f.owned[it.UUID] = it.Kind
@@ -666,6 +699,9 @@ func (f *writeFirewall) check(items []wireItem) error {
 	case firewallReadOnly:
 		problems = append(problems, "this harness run is read-only")
 	default:
+		if f.allowsProjectAreaMove(items) {
+			return nil
+		}
 		for _, it := range items {
 			problems = append(problems, wireViolations(it, itemCivilToday(it.Payload, f.loc, civil.Today(civil.ClockFunc(f.now), f.loc)))...)
 			problems = append(problems, f.ownershipViolations(it)...)

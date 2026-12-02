@@ -351,6 +351,16 @@ and two devices generating the same instance.
 - Things apps perform background "housekeeping" writes (e.g. confirming scheduled
   tasks, generating repeat instances). The server must tolerate seeing those.
 
+### Moving an existing project to another Area
+
+Sandbox history slot 3410 captures a single `t:1` `Task7` item for the
+existing project UUID. The sparse payload has only `ar` (one destination Area
+ID), `ix` (signed integer), and `md` (modification instant). Neither Area
+nor the project's descendants appears in the commit. The captured index
+changes from -1138 to -2077. The move must be sent at the history ancestor
+used to verify the project and destination. See the
+[sanitized capture](../../testdata/captures/project-area-move-2026-12-02.json).
+
 ## 8. Adding a new write (procedure)
 
 1. Perform the action in the official Things app on a **sandbox account** while

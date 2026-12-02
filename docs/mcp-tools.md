@@ -56,6 +56,7 @@ See [migration, examples and verification](testing/bounded-mcp-reads.md).
 |------|-------------|------------|
 | `things_create_task` | Create a task | `title` (req), `note`, `when`, `deadline`, `project`, `heading`, `parent_task`, `tags` |
 | `things_create_project` | Create a project | `title` (req), `note`, `when`, `deadline`, `area` |
+| `things_move_project` | Move an open project to the beginning of an existing Area and return its verified placement. A project already there keeps its position. | `project_uuid`, `area_uuid` |
 | `things_create_heading` | Create a heading in a project | `title` (req), `project`, optional guarded `request_id` and `expected_version` |
 | `things_edit_heading` | Rename a heading when protocol support is verified | `heading_uuid`, `title`, `request_id`, `expected_version` |
 | `things_delete_heading` | Move an empty heading to Trash. Transfer before trash requires verified protocol support. | `heading_uuid`, `request_id`, `expected_version`, optional `move_to` |

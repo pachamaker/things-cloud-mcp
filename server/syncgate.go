@@ -102,6 +102,11 @@ func (g *syncGate) SyncForWrite() ([]sync.Change, error) {
 	return g.sync(g.window, historyCheckBeforeWrite)
 }
 
+// SyncNowForWrite refreshes placement before returning a no-op after a retry.
+func (g *syncGate) SyncNowForWrite() ([]sync.Change, error) {
+	return g.sync(0, historyCheckBeforeWrite)
+}
+
 func (g *syncGate) sync(window, checkAge time.Duration) ([]sync.Change, error) {
 	arrived := g.now()
 	g.mu.Lock()

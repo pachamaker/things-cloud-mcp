@@ -878,17 +878,17 @@ cases has not been verified.
 
 ### Move an existing project between Areas (ADR-0004, KI-10)
 
-- **Status:** blocked on native protocol evidence. `things_edit_task` intentionally
-  rejects project UUIDs. `things_create_project` sets `ar` at creation, which
-  does not establish the update payload or commit grouping for an existing project.
-- **SDK reference:** the pinned CLI's generic `move-to-area` uses `Task7` and
-  calls `Area().Anytime()`. That sets `ar`, clears `pr` and `agr`, and
-  changes `st`, `sr`, and `tir`. Reusing it for a project would change
-  placement data outside the requested Area link. No existing repository fixture
-  captures a project moved from one Area to another.
-- **Release gate:** record a native sandbox move, verify the wire kind, fields
-  (especially `ar`, `ix`, schedule fields) and all entities in the commit.
-  Implement `things_move_project(project_uuid, area_uuid)` only for a verified
-  write shape. Verify that only the original project changes, that repetition
-  data and descendants remain intact, and that repeating projects are refused.
-  Until then the tool remains unavailable. See the [capture procedure](testing/sandbox-e2e.md#capturing-a-project-move-between-areas).
+- **Native evidence:** the 2026-12-02 sandbox capture at slot 3410 contains one
+  Task7 modification on the original project UUID. The only fields are `ar`
+  (destination Area), `ix` (signed position), and `md` (modification time). The
+  preceding observation of two project modifications occupied slot 3408.
+  [Sanitized fixture](../testdata/captures/project-area-move-2026-12-02.json).
+- **Implementation:** `things_move_project(project_uuid, area_uuid)` moves the
+  project ahead of existing active items in the target Area. An already
+  assigned project retains its position. The SDK write uses the same history
+  index as the mirror checks. The command keeps its project UUID and sends no
+  descendant modifications.
+- **Release gate:** land the SDK ancestor guard on `fork-integration`, update
+  the pin, and verify the move and read-back on the isolated sandbox, including
+  unchanged repeating descendants and invalid input producing no commit.
+  See the [capture procedure](testing/sandbox-e2e.md#capturing-a-project-move-between-areas).

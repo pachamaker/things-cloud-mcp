@@ -970,6 +970,12 @@ func newMCPHandler(writes bool) http.Handler {
 		),
 	), mcpCreateProject)
 
+	addWrite(mcp.NewTool("things_move_project",
+		mcp.WithDescription("Move an open project to the beginning of an existing Area. Keeps its UUID and contents. Returns the confirmed placement. An already assigned project stays in place."),
+		mcp.WithString("project_uuid", mcp.Required(), mcp.Description("Open project UUID")),
+		mcp.WithString("area_uuid", mcp.Required(), mcp.Description("Destination Area UUID")),
+	), mcpMoveProject)
+
 	// --- Search tools ---
 
 	addRead(mcp.NewTool("things_search_tasks",
