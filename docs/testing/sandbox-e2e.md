@@ -405,3 +405,10 @@ It records the number of entities in each history slot. If the move slot
 contains other entities, review their kinds and relationships in the sandbox
 before assuming a project-only commit suffices. Preserve the client version
 alongside the reviewed fixture. The collector makes zero commit attempts.
+
+To search existing sandbox history without creating seeds, dispatch the
+`discover-project-area` mode. It counts Task6 and Task7 modifications that
+change a known project from one existing Area to another. The report includes
+at most one candidate with replacement UUIDs and redacted content. The event
+kind alone does not establish that the official client authored the move.
+A zero-match run still produces a report with counts and no fixture.

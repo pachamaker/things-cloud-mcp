@@ -19,6 +19,20 @@ func TestCaptureProjectAreaMove(t *testing.T) {
 	if posts := h.cloud.stats().CommitPosts; posts != 0 {
 		t.Fatalf("read-only capture attempted %d commits", posts)
 	}
+	if os.Getenv("THINGS_E2E_PROJECT_AREA_DISCOVER") == "true" {
+		report, err := discoverProjectAreaMoves(items)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if report.Fixture != nil {
+			report.Fixture.CapturedOn = h.today.String()
+			report.Fixture.HistoryHead = h.startIndex
+		}
+		writeProjectAreaCapture(t, h, report)
+		t.Logf("scanned %d history items; project Area moves: Task6=%d Task7=%d; zero commits",
+			len(items), report.Task6, report.Task7)
+		return
+	}
 	fx, err := buildProjectAreaCapture(items)
 	if err != nil {
 		t.Fatal(err)
@@ -26,8 +40,14 @@ func TestCaptureProjectAreaMove(t *testing.T) {
 	fx.Source = "read-only sandbox project Area move; record native client version and provenance separately"
 	fx.CapturedOn = h.today.String()
 	fx.HistoryHead = h.startIndex
+	writeProjectAreaCapture(t, h, fx)
+	t.Logf("exported %d project records, %d redactions, zero commits", len(fx.Items), len(fx.Redacted))
+}
+
+func writeProjectAreaCapture(t *testing.T, h *sandboxHarness, data any) {
+	t.Helper()
 	var buf bytes.Buffer
-	if err := encodeCaptureJSON(&buf, fx, "  "); err != nil {
+	if err := encodeCaptureJSON(&buf, data, "  "); err != nil {
 		t.Fatal(err)
 	}
 	if data := buf.String(); h.red.redact(data) != data || strings.Contains(data, "@") {
@@ -40,5 +60,5 @@ func TestCaptureProjectAreaMove(t *testing.T) {
 	if err := os.WriteFile(path, buf.Bytes(), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("exported %d project records, %d redactions, zero commits", len(fx.Items), len(fx.Redacted))
+
 }
