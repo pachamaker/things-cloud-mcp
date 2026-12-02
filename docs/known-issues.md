@@ -891,7 +891,9 @@ cases has not been verified.
 - **Verification:** the run-owned sandbox test confirmed a single project
   modification, stable UUID, read-back after sync, unchanged heading, tasks
   and checklist, and zero writes for an invalid request or same-Area replay.
-  Offline tests cover the stale-ancestor conflict before POST and unchanged
-  recurring descendants. A live run with an existing recurring child remains
-  pending.
+  Offline tests cover the stale-ancestor conflict before POST. The live sandbox
+  run on 2026-12-02 moved an existing project with a weekly template and one
+  linked instance. The project kept its UUID, and both recurrence objects
+  stayed identical after sync. History slot 3426 changed just the project.
+  [Sandbox run](https://github.com/pachamaker/things-cloud-mcp/actions/runs/46954566948).
   See the [capture procedure](testing/sandbox-e2e.md#capturing-a-project-move-between-areas).
