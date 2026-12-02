@@ -4,6 +4,8 @@ package main
 
 import (
 	"encoding/json"
+	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -118,15 +120,165 @@ func TestDiscoverRecurringProjectSandbox(t *testing.T) {
 	}
 	live := foldHistory(items)
 	projects := sandboxRecurringProjects(live)
-	var tests int
+	type candidateReport struct {
+		Project   string `json:"project_uuid"`
+		Area      string `json:"source_area_uuid"`
+		Templates int    `json:"templates"`
+		Instances int    `json:"instances"`
+	}
+	tests := []candidateReport{}
 	for project, info := range projects {
 		if sandboxTestProjectTitle(live[project].title()) {
-			tests++
-			t.Logf("test candidate project=%s source_area=%s templates=%d instances=%d", project, info.area, info.templates, info.instances)
+			tests = append(tests, candidateReport{project, info.area, info.templates, info.instances})
 		}
 	}
-	if posts := h.cloud.stats().CommitPosts; posts != 0 {
+	slices.SortFunc(tests, func(a, b candidateReport) int { return strings.Compare(a.Project, b.Project) })
+	posts := h.cloud.stats().CommitPosts
+	if posts != 0 {
 		t.Fatalf("read-only discovery attempted %d POSTs", posts)
 	}
-	t.Logf("discovery summary: %d active projects with recurring children; %d explicitly test-named; zero POSTs", len(projects), tests)
+	writeProjectAreaCapture(t, h, struct {
+		Projects   int               `json:"active_projects_with_repeat"`
+		Candidates []candidateReport `json:"test_candidates"`
+		POSTs      int               `json:"post_count"`
+	}{len(projects), tests, posts})
+	t.Logf("discovery summary: %d active projects with recurring children; %d explicitly test-named; zero POSTs", len(projects), len(tests))
+}
+
+// Preserve each template and each linked instance found under the project.
+// The linked template is kept even when only its instance is under the project.
+func sandboxProjectRepeatSnapshot(live map[string]*foldedEntity, project string) map[string]*foldedEntity {
+	repeats := map[string]*foldedEntity{}
+	for _, task := range live {
+		if !hasKindPrefix(task, "Task") {
+			continue
+		}
+		if typ, _ := jsonInt(task.Fields["tp"]); typ != 0 {
+			continue
+		}
+		templates := jsonIDs(task.Fields["rt"])
+		if !hasActiveRepeatRule(task) && len(templates) == 0 {
+			continue
+		}
+		if recurrenceProjectRoot(live, task.UUID) != project {
+			continue
+		}
+		repeats[task.UUID] = task
+		for _, id := range templates {
+			if hasActiveRepeatRule(live[id]) {
+				repeats[id] = live[id]
+			}
+		}
+	}
+	return repeats
+}
+
+func TestMoveRecurringProjectSandbox(t *testing.T) {
+	project, targetTitle := os.Getenv("THINGS_E2E_RECURRING_PROJECT"), os.Getenv("THINGS_E2E_MOVE_TARGET_AREA")
+	if validateUUID("project_uuid", project) != nil || targetTitle == "" {
+		t.Fatal("an explicit sandbox project UUID and target Area title are required")
+	}
+	h := startSandboxHarness(t, harnessReadOnly)
+	readHistory := func() map[string]*foldedEntity {
+		t.Helper()
+		items, _, err := h.observer.itemsSince(0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return foldHistory(items)
+	}
+	before := readHistory()
+	info, found := sandboxRecurringProjects(before)[project]
+	if !found || !sandboxTestProjectTitle(before[project].title()) {
+		t.Fatal("the selected project no longer qualifies as an active sandbox test project with a live repeat")
+	}
+	originalRepeats := sandboxProjectRepeatSnapshot(before, project)
+	var target string
+	for _, area := range listAllPages[areaOutput](h, t, "things_list_areas", nil) {
+		if area.Title == targetTitle {
+			if target != "" {
+				t.Fatal("target sandbox Area title is ambiguous")
+			}
+			target = area.UUID
+		}
+	}
+	if target == info.area || validateUUID("area_uuid", target) != nil {
+		t.Fatal("target Area must exist and differ from the current Area")
+	}
+	originalProject := h.getTask(t, project)
+	if originalProject.UUID != project || originalProject.Type != "project" || originalProject.Status != "open" ||
+		originalProject.AreaID != info.area || originalProject.InTrash || originalProject.RecurrenceKind != "none" {
+		t.Fatal("MCP read-back does not match the discovered open project")
+	}
+	originalMCPRepeats := make(map[string]taskOutput, len(originalRepeats))
+	for id := range originalRepeats {
+		task := h.getTask(t, id)
+		task.Version = "" // The read version includes the account history cursor.
+		originalMCPRepeats[id] = task
+	}
+	if h.cloud.stats().CommitPosts != 0 {
+		t.Fatal("preflight attempted a commit")
+	}
+
+	// Only the approved one-project patch may leave the already guarded sandbox.
+	h.firewall.mu.Lock()
+	h.firewall.projectAreaMove = [2]string{project, target}
+	h.firewall.mode = firewallProjectMoveOnly
+	h.firewall.mu.Unlock()
+	args := map[string]any{"project_uuid": project, "area_uuid": target}
+	moved := decodeAs[projectAreaMoveResult](t, "project move", h.mustCall(t, "things_move_project", args))
+	h.firewall.setMode(firewallReadOnly)
+	if moved.Status != "moved" || moved.Project != project || moved.Area != target {
+		t.Fatal("move returned unexpected project placement")
+	}
+	commits := h.cloud.committed()
+	if h.cloud.stats().CommitPosts != 1 || len(commits) != 1 || len(commits[0].Items) != 1 || commits[0].Items[0].UUID != project {
+		t.Fatal("expected precisely one POST modifying the original project only")
+	}
+	slot := commits[0].HeadIndex - 1
+	events, _, err := h.observer.itemsSince(slot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := 0
+	for _, item := range events {
+		if item.ServerIndex != slot {
+			continue
+		}
+		count++
+		if item.UUID != project || item.Kind != "Task7" || item.Action != 1 ||
+			!slices.Equal(sortedKeys(item.Payload), []string{"ar", "ix", "md"}) {
+			t.Fatal("Cloud history stored an unexpected move patch")
+		}
+	}
+	if count != 1 {
+		t.Fatal("Cloud history did not record a one-object move")
+	}
+	if _, err := mirror.SyncNow(); err != nil {
+		t.Fatalf("sync after project move: %s", h.red.redact(err.Error()))
+	}
+	updatedProject := h.getTask(t, project)
+	if updatedProject.AreaID != target || updatedProject.Index != moved.Index {
+		t.Fatal("project did not retain its new Area and position after sync")
+	}
+	originalProject.AreaID, originalProject.Index, originalProject.Version = updatedProject.AreaID, updatedProject.Index, updatedProject.Version
+	if !reflect.DeepEqual(originalProject, updatedProject) {
+		t.Fatal("project fields changed outside of placement")
+	}
+	for id, before := range originalMCPRepeats {
+		after := h.getTask(t, id)
+		after.Version = ""
+		if !reflect.DeepEqual(before, after) {
+			t.Fatal("MCP returned a changed repeating task, template or instance")
+		}
+	}
+	if !reflect.DeepEqual(originalRepeats, sandboxProjectRepeatSnapshot(readHistory(), project)) {
+		t.Fatal("raw recurrence fields or project links changed after sync")
+	}
+	writeProjectAreaCapture(t, h, map[string]any{
+		"project_uuid": project, "source_area_uuid": info.area, "target_area_uuid": target,
+		"history_slot": slot, "recurrence_objects_unchanged": len(originalRepeats),
+		"templates_in_project": info.templates, "instances_in_project": info.instances, "post_count": 1,
+	})
+	t.Logf("verified project=%s source_area=%s target_area=%s slot=%d templates_in_project=%d instances_in_project=%d recurrence_objects_unchanged=%d POSTs=1", project, info.area, target, slot, info.templates, info.instances, len(originalRepeats))
 }

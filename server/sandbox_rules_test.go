@@ -580,6 +580,8 @@ const (
 	// firewallWrites: creates with an allowed title prefix, and modifies or
 	// tombstones of objects the run created (or cleanup registered).
 	firewallWrites
+	// firewallProjectMoveOnly permits a single, explicitly selected test project patch.
+	firewallProjectMoveOnly
 )
 
 // writeFirewall inspects every commit before it leaves the process and
@@ -698,6 +700,11 @@ func (f *writeFirewall) check(items []wireItem) error {
 		problems = append(problems, "writes are locked until the sandbox account guard passes")
 	case firewallReadOnly:
 		problems = append(problems, "this harness run is read-only")
+	case firewallProjectMoveOnly:
+		if f.allowsProjectAreaMove(items) {
+			return nil
+		}
+		problems = append(problems, "only the selected project Area patch is allowed")
 	default:
 		if f.allowsProjectAreaMove(items) {
 			return nil

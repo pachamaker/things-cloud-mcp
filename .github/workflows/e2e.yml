@@ -20,7 +20,7 @@ on:
       mode:
         description: Sandbox suite to run
         type: choice
-        options: [full, rollback, capture-heading, capture-project-area, discover-project-area, move-project-area, discover-recurring-project, heading, read-inbox, compose-smoke]
+        options: [full, rollback, capture-heading, capture-project-area, discover-project-area, move-project-area, discover-recurring-project, move-recurring-project, heading, read-inbox, compose-smoke]
         default: full
       project_area_event:
         description: Optional historical move slot and prior Area event (move:previous)
@@ -32,6 +32,10 @@ on:
         required: false
       project_area_target:
         description: Existing target Area title in the sandbox
+        type: string
+        required: false
+      recurring_project_uuid:
+        description: Explicit existing sandbox test project from the discovery run
         type: string
         required: false
   schedule:
@@ -218,7 +222,7 @@ jobs:
         run: go test -tags 'e2e heading' -run '^TestSandboxHeadingCleanup$' -count=1 -v -timeout 5m ./server
 
   discover-recurring-project:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'discover-recurring-project' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && (inputs.mode == 'discover-recurring-project' || inputs.mode == 'move-recurring-project') }}
     runs-on: ubuntu-latest
     environment: things-sandbox
     timeout-minutes: 20
@@ -231,11 +235,32 @@ jobs:
           go-version-file: go.mod
           cache: true
       - name: Discover existing recurring projects (sandbox read-only)
+        if: ${{ inputs.mode == 'discover-recurring-project' }}
         env:
           THINGS_SANDBOX_USERNAME: ${{ secrets.THINGS_SANDBOX_USERNAME }}
           THINGS_SANDBOX_PASSWORD: ${{ secrets.THINGS_SANDBOX_PASSWORD }}
           THINGS_E2E_REQUIRE_RUN: "1"
+          THINGS_E2E_CAPTURE_OUT: ${{ runner.temp }}/recurring-project-check.json
         run: go test -tags e2e -run '^TestDiscoverRecurringProjectSandbox$' -count=1 -v -timeout 15m ./server
+
+      - name: Move the selected existing test project (sandbox only)
+        if: ${{ inputs.mode == 'move-recurring-project' }}
+        env:
+          THINGS_SANDBOX_USERNAME: ${{ secrets.THINGS_SANDBOX_USERNAME }}
+          THINGS_SANDBOX_PASSWORD: ${{ secrets.THINGS_SANDBOX_PASSWORD }}
+          THINGS_E2E_REQUIRE_RUN: "1"
+          THINGS_E2E_CAPTURE_OUT: ${{ runner.temp }}/recurring-project-check.json
+          THINGS_E2E_RECURRING_PROJECT: ${{ inputs.recurring_project_uuid }}
+          THINGS_E2E_MOVE_TARGET_AREA: ${{ inputs.project_area_target }}
+        run: go test -tags e2e -run '^TestMoveRecurringProjectSandbox$' -count=1 -v -timeout 15m ./server
+
+      - name: Upload sandbox check result
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: recurring-project-check-${{ github.run_id }}
+          path: ${{ runner.temp }}/recurring-project-check.json
+          if-no-files-found: error
+          retention-days: 7
 
   project-area-move:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'move-project-area' }}
