@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -15,10 +16,21 @@ type projectAreaDiscovery struct {
 }
 
 type projectAreaCompanion struct {
-	Role   string   `json:"role"`
-	Kind   string   `json:"kind"`
-	Action int      `json:"t"`
-	Fields []string `json:"fields"`
+	Role       string               `json:"role"`
+	Kind       string               `json:"kind"`
+	Action     int                  `json:"t"`
+	Fields     []string             `json:"fields"`
+	AreaChange *companionAreaChange `json:"area_change,omitempty"`
+}
+
+type companionAreaChange struct {
+	Before        []string `json:"before"`
+	After         []string `json:"after"`
+	SameDirection bool     `json:"same_direction_as_selected"`
+}
+
+type projectAreaEvent struct {
+	move, previous int
 }
 
 type observedAreaMove struct {
@@ -28,7 +40,7 @@ type observedAreaMove struct {
 
 // Find historical Area transitions without using object titles. The event kind
 // alone cannot establish client provenance, even for Task7.
-func discoverProjectAreaMoves(items []wireItem) (projectAreaDiscovery, error) {
+func discoverProjectAreaMoves(items []wireItem, event *projectAreaEvent) (projectAreaDiscovery, error) {
 	var report projectAreaDiscovery
 	var selected observedAreaMove
 	areas := make(map[string]bool)
@@ -84,7 +96,8 @@ func discoverProjectAreaMoves(items []wireItem) (projectAreaDiscovery, error) {
 				} else {
 					report.Task6++
 				}
-				if selected.move == nil || selected.move.Kind != "Task7" || it.Kind == "Task7" {
+				if (event == nil || (it.ServerIndex == event.move && state.item.ServerIndex == event.previous)) &&
+					(selected.move == nil || selected.move.Kind != "Task7" || it.Kind == "Task7") {
 					selected = observedAreaMove{it.UUID, state.area, next, state.item, it}
 				}
 			}
@@ -93,6 +106,9 @@ func discoverProjectAreaMoves(items []wireItem) (projectAreaDiscovery, error) {
 		projects[it.UUID] = state
 	}
 	if selected.move == nil {
+		if event != nil {
+			return report, fmt.Errorf("no project Area move matches slot %d with preceding Area record %d", event.move, event.previous)
+		}
 		return report, nil
 	}
 	fx, err := anonymizeObservedAreaMove(selected, sizes)
@@ -119,6 +135,19 @@ func projectAreaMoveCompanions(items []wireItem, selected observedAreaMove) []pr
 		return nil
 	}
 	before := foldHistory(prefix)
+	areaLabels := map[string]string{selected.source: "source Area", selected.destination: "destination Area"}
+	otherCount := 0
+	labels := func(ids []string) []string {
+		out := make([]string, 0, len(ids))
+		for _, id := range ids {
+			if areaLabels[id] == "" {
+				otherCount++
+				areaLabels[id] = fmt.Sprintf("other Area %d", otherCount)
+			}
+			out = append(out, areaLabels[id])
+		}
+		return out
+	}
 	var companions []projectAreaCompanion
 	for _, item := range slot {
 		role := "other object"
@@ -154,6 +183,14 @@ func projectAreaMoveCompanions(items []wireItem, selected observedAreaMove) []pr
 				key = "<redacted key>"
 			}
 			companion.Fields = append(companion.Fields, key)
+		}
+		if raw, changed := item.Payload["ar"]; changed && role == "other project" {
+			prior := jsonIDs(before[item.UUID].Fields["ar"])
+			next := jsonIDs(raw)
+			companion.AreaChange = &companionAreaChange{
+				Before: labels(prior), After: labels(next),
+				SameDirection: slices.Equal(prior, []string{selected.source}) && slices.Equal(next, []string{selected.destination}),
+			}
 		}
 		companions = append(companions, companion)
 	}
@@ -216,7 +253,7 @@ func anonymizeObservedAreaMove(move observedAreaMove, sizes map[int]int) (captur
 
 func TestProjectAreaDiscoveryAnonymizesHistoricalMove(t *testing.T) {
 	items := projectAreaCaptureSeeds()
-	report, err := discoverProjectAreaMoves(items)
+	report, err := discoverProjectAreaMoves(items, nil)
 	if err != nil || report.Task7 != 1 || report.Task6 != 0 || report.Fixture == nil {
 		t.Fatalf("want one Task7 move, got %+v, %v", report, err)
 	}
@@ -239,8 +276,31 @@ func TestProjectAreaDiscoveryAnonymizesHistoricalMove(t *testing.T) {
 		t.Fatalf("unexpected same-slot metadata: %+v", report.Companions)
 	}
 	items[2].Payload["tp"] = json.RawMessage("0")
-	nothing, err := discoverProjectAreaMoves(items)
+	nothing, err := discoverProjectAreaMoves(items, nil)
 	if err != nil || nothing.Task7 != 0 || nothing.Fixture != nil {
 		t.Fatalf("to-do move must not count: %+v, %v", nothing, err)
+	}
+}
+
+func TestProjectAreaDiscoverySelectsExactMoveAndComparesCompanionRoute(t *testing.T) {
+	items := projectAreaCaptureSeeds()[:4]
+	companionID := generateUUID()
+	creation := wireItem{ServerIndex: 2, Action: 0, Kind: "Task7", UUID: companionID,
+		Payload: map[string]json.RawMessage{"tp": json.RawMessage("1"), "ar": json.RawMessage(fmt.Sprintf(`[%q]`, areaMoveSourceID))},
+	}
+	patch := wireItem{ServerIndex: 3, Action: 1, Kind: "Task7", UUID: companionID,
+		Payload: map[string]json.RawMessage{"ar": json.RawMessage(fmt.Sprintf(`[%q]`, areaMoveDestinationID))},
+	}
+	items = append(append(append([]wireItem(nil), items[:2]...), creation), items[2:]...)
+	items = append(items, patch)
+	items[2].ServerIndex = 1
+	r, err := discoverProjectAreaMoves(items, &projectAreaEvent{move: 3, previous: 2})
+	if err != nil || len(r.Companions) != 1 {
+		t.Fatalf("want selected event and one companion: %+v %v", r, err)
+	}
+	got := r.Companions[0].AreaChange
+	if got == nil || !got.SameDirection || !slices.Equal(got.Before, []string{"source Area"}) ||
+		!slices.Equal(got.After, []string{"destination Area"}) {
+		t.Fatalf("unexpected companion Area route: %+v", got)
 	}
 }

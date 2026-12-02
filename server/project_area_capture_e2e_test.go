@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -20,7 +21,17 @@ func TestCaptureProjectAreaMove(t *testing.T) {
 		t.Fatalf("read-only capture attempted %d commits", posts)
 	}
 	if os.Getenv("THINGS_E2E_PROJECT_AREA_DISCOVER") == "true" {
-		report, err := discoverProjectAreaMoves(items)
+		var event *projectAreaEvent
+		if selection := os.Getenv("THINGS_E2E_PROJECT_AREA_EVENT"); selection != "" {
+			moveText, priorText, separated := strings.Cut(selection, ":")
+			move, moveErr := strconv.Atoi(moveText)
+			prior, priorErr := strconv.Atoi(priorText)
+			if !separated || moveErr != nil || priorErr != nil || prior < 0 || move <= prior {
+				t.Fatal("expected a move slot and preceding Area record as move:previous")
+			}
+			event = &projectAreaEvent{move, prior}
+		}
+		report, err := discoverProjectAreaMoves(items, event)
 		if err != nil {
 			t.Fatal(err)
 		}

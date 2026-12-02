@@ -22,6 +22,10 @@ on:
         type: choice
         options: [full, rollback, capture-heading, capture-project-area, discover-project-area, heading, read-inbox, compose-smoke]
         default: full
+      project_area_event:
+        description: Optional historical move slot and prior Area event (move:previous)
+        type: string
+        required: false
   schedule:
     # Once a day, far from 00:00 UTC: the job leaves THINGS_TIMEZONE unset, so
     # the server's "today" is the UTC day, and the harness skips itself within
@@ -173,6 +177,7 @@ jobs:
           THINGS_SANDBOX_USERNAME: ${{ secrets.THINGS_SANDBOX_USERNAME }}
           THINGS_SANDBOX_PASSWORD: ${{ secrets.THINGS_SANDBOX_PASSWORD }}
           THINGS_E2E_REQUIRE_RUN: "1"
+          THINGS_E2E_PROJECT_AREA_EVENT: ${{ inputs.project_area_event }}
           THINGS_E2E_PROJECT_AREA_DISCOVER: ${{ inputs.mode == 'discover-project-area' }}
           THINGS_E2E_CAPTURE_OUT: ${{ runner.temp }}/project-area-move.json
         run: go test -tags e2e -run '^TestCaptureProjectAreaMove$' -count=1 -v -timeout 20m ./server
