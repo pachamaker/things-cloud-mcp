@@ -888,7 +888,10 @@ cases has not been verified.
   assigned project retains its position. The SDK write uses the same history
   index as the mirror checks. The command keeps its project UUID and sends no
   descendant modifications.
-- **Release gate:** land the SDK ancestor guard on `fork-integration`, update
-  the pin, and verify the move and read-back on the isolated sandbox, including
-  unchanged repeating descendants and invalid input producing no commit.
+- **Verification:** the run-owned sandbox test confirmed a single project
+  modification, stable UUID, read-back after sync, unchanged heading, tasks
+  and checklist, and zero writes for an invalid request or same-Area replay.
+  Offline tests cover the stale-ancestor conflict before POST and unchanged
+  recurring descendants. A live run with an existing recurring child remains
+  pending.
   See the [capture procedure](testing/sandbox-e2e.md#capturing-a-project-move-between-areas).

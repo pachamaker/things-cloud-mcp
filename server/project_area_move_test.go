@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"reflect"
 	"slices"
@@ -125,6 +126,19 @@ func TestMoveProjectToArea(t *testing.T) {
 	if posts() != 0 {
 		t.Fatal("invalid input sent a commit")
 	}
+
+	t.Run("stale placement snapshot conflicts before POST", func(t *testing.T) {
+		err := mirror.withRead(func(_ readModel, checked readRevisionState) error {
+			// A native commit advances Cloud after MCP reads the snapshot.
+			cloud.addTask(ki28KeyA, "Concurrent task")
+			return writeProjectAreaMove(checked.Identity, projectAreaMoveResult{
+				Project: project, Area: target, Index: -2077,
+			})
+		})
+		if !errors.Is(err, errTriageConflict) || posts() != 0 {
+			t.Fatalf("want conflict before POST, got error %v and %d POSTs", err, posts())
+		}
+	})
 
 	verify(call(project, target), "moved", -2077)
 	verify(call(project, target), "unchanged", -2077)

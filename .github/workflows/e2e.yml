@@ -20,7 +20,7 @@ on:
       mode:
         description: Sandbox suite to run
         type: choice
-        options: [full, rollback, capture-heading, capture-project-area, discover-project-area, move-project-area-candidate, heading, read-inbox, compose-smoke]
+        options: [full, rollback, capture-heading, capture-project-area, discover-project-area, move-project-area, heading, read-inbox, compose-smoke]
         default: full
       project_area_event:
         description: Optional historical move slot and prior Area event (move:previous)
@@ -217,9 +217,9 @@ jobs:
           THINGS_E2E_REQUIRE_RUN: "1"
         run: go test -tags 'e2e heading' -run '^TestSandboxHeadingCleanup$' -count=1 -v -timeout 5m ./server
 
-  project-area-candidate:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'move-project-area-candidate' }}
-    name: Project Area move candidate (manual)
+  project-area-move:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'move-project-area' }}
+    name: Project Area move (manual)
     runs-on: ubuntu-latest
     environment: things-sandbox
     timeout-minutes: 30
@@ -229,20 +229,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: pachamaker/things-cloud-sdk
-          ref: 3492535ef4610d9a9dd88c571ee29ad77e1e6b3f # SDK draft PR
-          path: .sdk-candidate
-          persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
           cache: true
-      - name: Check the candidate offline
-        run: |
-          go work init . .sdk-candidate
-          go test -run '^(TestNativeProjectAreaMoveFixture|TestMoveProjectToArea|TestProjectAreaMoveFirewall)$' -count=1 ./server
+      - name: Check the project move offline
+        run: go test -run '^(TestNativeProjectAreaMoveFixture|TestMoveProjectToArea|TestProjectAreaMoveFirewall)$' -count=1 ./server
       - name: Move the run-owned synthetic project through MCP (sandbox only)
         env:
           THINGS_SANDBOX_USERNAME: ${{ secrets.THINGS_SANDBOX_USERNAME }}
