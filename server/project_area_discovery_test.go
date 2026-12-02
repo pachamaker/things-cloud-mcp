@@ -8,9 +8,17 @@ import (
 )
 
 type projectAreaDiscovery struct {
-	Task6   int             `json:"task6_candidates"`
-	Task7   int             `json:"task7_candidates"`
-	Fixture *captureFixture `json:"fixture,omitempty"`
+	Task6      int                    `json:"task6_candidates"`
+	Task7      int                    `json:"task7_candidates"`
+	Fixture    *captureFixture        `json:"fixture,omitempty"`
+	Companions []projectAreaCompanion `json:"companions,omitempty"`
+}
+
+type projectAreaCompanion struct {
+	Role   string   `json:"role"`
+	Kind   string   `json:"kind"`
+	Action int      `json:"t"`
+	Fields []string `json:"fields"`
 }
 
 type observedAreaMove struct {
@@ -92,7 +100,64 @@ func discoverProjectAreaMoves(items []wireItem) (projectAreaDiscovery, error) {
 		return report, err
 	}
 	report.Fixture = &fx
+	report.Companions = projectAreaMoveCompanions(items, selected)
 	return report, nil
+}
+
+func projectAreaMoveCompanions(items []wireItem, selected observedAreaMove) []projectAreaCompanion {
+	var slot []wireItem
+	var prefix []wireItem
+	for _, item := range items {
+		if item.ServerIndex < selected.move.ServerIndex {
+			prefix = append(prefix, item)
+		}
+		if item.ServerIndex == selected.move.ServerIndex && item.UUID != selected.project {
+			slot = append(slot, item)
+		}
+	}
+	if len(slot) == 0 {
+		return nil
+	}
+	before := foldHistory(prefix)
+	var companions []projectAreaCompanion
+	for _, item := range slot {
+		role := "other object"
+		switch item.UUID {
+		case selected.source:
+			role = "source Area"
+		case selected.destination:
+			role = "destination Area"
+		default:
+			if entity := before[item.UUID]; entity != nil {
+				if hasKindPrefix(entity, "Area") {
+					role = "other Area"
+				} else if hasKindPrefix(entity, "Task") {
+					tp, _ := jsonInt(entity.Fields["tp"])
+					switch tp {
+					case 0:
+						role = "to-do"
+					case 1:
+						role = "other project"
+					case 2:
+						role = "heading"
+					}
+				}
+			}
+		}
+		kind := item.Kind
+		if !captureKey.MatchString(kind) {
+			kind = "<redacted>"
+		}
+		companion := projectAreaCompanion{Role: role, Kind: kind, Action: item.Action, Fields: []string{}}
+		for _, key := range sortedKeys(item.Payload) {
+			if !captureKey.MatchString(key) {
+				key = "<redacted key>"
+			}
+			companion.Fields = append(companion.Fields, key)
+		}
+		companions = append(companions, companion)
+	}
+	return companions
 }
 
 func anonymizeObservedAreaMove(move observedAreaMove, sizes map[int]int) (captureFixture, error) {
@@ -167,6 +232,11 @@ func TestProjectAreaDiscoveryAnonymizesHistoricalMove(t *testing.T) {
 		if strings.Contains(string(raw), private) {
 			t.Fatal("historical fixture leaked source data")
 		}
+	}
+	if len(report.Companions) != 1 || report.Companions[0].Role != "other object" ||
+		report.Companions[0].Kind != "Task7" || len(report.Companions[0].Fields) != 1 ||
+		report.Companions[0].Fields[0] != "tt" {
+		t.Fatalf("unexpected same-slot metadata: %+v", report.Companions)
 	}
 	items[2].Payload["tp"] = json.RawMessage("0")
 	nothing, err := discoverProjectAreaMoves(items)
