@@ -1,0 +1,107 @@
+{
+  "source": "sandbox history discovery; client provenance unverified; IDs replaced",
+  "captured_on": "2026-12-02",
+  "history_head": 3411,
+  "objects": [
+    {
+      "uuid": "MHSZ7Y8gLRiKK934jqverk",
+      "role": "project"
+    },
+    {
+      "uuid": "GSiv3XUcJedp7he4LUnaPd",
+      "role": "source Area"
+    },
+    {
+      "uuid": "M6mNB1bjsPGdC1jJBeYDqH",
+      "role": "destination Area"
+    }
+  ],
+  "items": [
+    {
+      "index": 1735,
+      "slot_items": 4,
+      "uuid": "MHSZ7Y8gLRiKK934jqverk",
+      "role": "project",
+      "t": 0,
+      "e": "Task7",
+      "p": {
+        "acrd": "<redacted>",
+        "agr": "<redacted>",
+        "ar": [
+          "GSiv3XUcJedp7he4LUnaPd"
+        ],
+        "ato": "<redacted>",
+        "cd": "<redacted>",
+        "dd": null,
+        "dds": "<redacted>",
+        "dl": "<redacted>",
+        "do": "<redacted>",
+        "icc": "<redacted>",
+        "icp": "<redacted>",
+        "icsd": "<redacted>",
+        "ix": -1138,
+        "lai": "<redacted>",
+        "lt": "<redacted>",
+        "md": null,
+        "nt": "<redacted>",
+        "pr": "<redacted>",
+        "rmd": "<redacted>",
+        "rp": "<redacted>",
+        "rr": "<redacted>",
+        "rt": "<redacted>",
+        "sb": 0,
+        "sp": "<redacted>",
+        "sr": 1794009600,
+        "ss": 0,
+        "st": 2,
+        "tg": "<redacted>",
+        "ti": "<redacted>",
+        "tir": 1794009600,
+        "tp": 1,
+        "tr": false,
+        "tt": "<redacted>",
+        "xx": "<redacted>"
+      }
+    },
+    {
+      "index": 3410,
+      "slot_items": 1,
+      "uuid": "MHSZ7Y8gLRiKK934jqverk",
+      "role": "project",
+      "t": 1,
+      "e": "Task7",
+      "p": {
+        "ar": [
+          "M6mNB1bjsPGdC1jJBeYDqH"
+        ],
+        "ix": -2077,
+        "md": 1796237586.1802969
+      }
+    }
+  ],
+  "redacted": [
+    "items[0].p.acrd",
+    "items[0].p.agr",
+    "items[0].p.ato",
+    "items[0].p.cd",
+    "items[0].p.dds",
+    "items[0].p.dl",
+    "items[0].p.do",
+    "items[0].p.icc",
+    "items[0].p.icp",
+    "items[0].p.icsd",
+    "items[0].p.lai",
+    "items[0].p.lt",
+    "items[0].p.nt",
+    "items[0].p.pr",
+    "items[0].p.rmd",
+    "items[0].p.rp",
+    "items[0].p.rr",
+    "items[0].p.rt",
+    "items[0].p.sp",
+    "items[0].p.tg",
+    "items[0].p.ti",
+    "items[0].p.tt",
+    "items[0].p.xx"
+  ]
+}

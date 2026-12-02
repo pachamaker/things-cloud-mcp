@@ -875,3 +875,23 @@ cases has not been verified.
   Guarded creation omits `rr` per repository rules and still needs verified
   evidence for that shape. No native capture establishes the other candidate
   write shapes.
+
+### Move an existing project between Areas (ADR-0004, KI-10)
+
+- **Native evidence:** the 2026-12-02 sandbox capture at slot 3410 contains one
+  Task7 modification on the original project UUID. The only fields are `ar`
+  (destination Area), `ix` (signed position), and `md` (modification time). The
+  preceding observation of two project modifications occupied slot 3408.
+  [Sanitized fixture](../testdata/captures/project-area-move-2026-12-02.json).
+- **Implementation:** `things_move_project(project_uuid, area_uuid)` moves the
+  project ahead of existing active items in the target Area. An already
+  assigned project retains its position. The SDK write uses the same history
+  index as the mirror checks. The command keeps its project UUID and sends no
+  descendant modifications.
+- **Verification:** the run-owned sandbox test confirmed a single project
+  modification, stable UUID, read-back after sync, unchanged heading, tasks
+  and checklist, and zero writes for an invalid request or same-Area replay.
+  Offline tests cover the stale-ancestor conflict before POST and unchanged
+  recurring descendants. A live run with an existing recurring child remains
+  pending.
+  See the [capture procedure](testing/sandbox-e2e.md#capturing-a-project-move-between-areas).

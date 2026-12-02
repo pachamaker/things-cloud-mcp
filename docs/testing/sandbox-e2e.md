@@ -367,3 +367,48 @@ THINGS_E2E_RUN_ID=e2e-project-triage THINGS_E2E_REQUIRE_RUN=1 go test -tags 'e2e
 The regular Go suite covers dropped replies before and after append,
 process restart, stale versions, history truncation, read-back failure and
 long notes. The fake Cloud run does not establish a native wire encoding.
+
+## Capturing a project move between Areas
+
+In the official Mac client signed into the **dedicated sandbox account**,
+create two Areas named exactly `SEED project move source area` and
+`SEED project move destination area`. Create `SEED project moved between areas`
+inside the source Area. Include a heading, an ordinary task with a checklist,
+a completed task, and a recurring task. If practical, place another project
+in the destination Area to distinguish append behavior from a reorder of siblings.
+Move the seed project to the destination Area, let Things sync, and note the
+client version and time of the move.
+
+Dispatch the workflow from a ref allowed by the existing environment:
+
+```bash
+gh workflow run e2e.yml --ref <ref-with-collector> -f mode=capture-project-area
+```
+
+On `main` after merge, the mode is also available in **Actions → Sandbox e2e →
+Run workflow**. The job uses the existing `things-sandbox` environment and uploads only the sanitized
+`project-area-move-<run-id>` artifact, retained for seven days. The capture job
+does not run the heading write suite.
+
+For a local capture with the sandbox credentials and account marker configured
+(§ Safety model), use:
+
+```bash
+THINGS_E2E_REQUIRE_RUN=1 THINGS_E2E_CAPTURE_OUT=/tmp/project-area-move.json \
+  go test -tags e2e -run '^TestCaptureProjectAreaMove$' -count=1 -v ./server
+```
+
+The collector requires separate creation and modification records for the same
+project UUID. It exports only those records, a separate source assignment if
+the client needed one, and the three selected seed IDs.
+It records the number of entities in each history slot. If the move slot
+contains other entities, review their kinds and relationships in the sandbox
+before assuming a project-only commit suffices. Preserve the client version
+alongside the reviewed fixture. The collector makes zero commit attempts.
+
+To search existing sandbox history without creating seeds, dispatch the
+`discover-project-area` mode. It counts Task6 and Task7 modifications that
+change a known project from one existing Area to another. The report includes
+at most one candidate with replacement UUIDs and redacted content. The event
+kind alone does not establish that the official client authored the move.
+A zero-match run still produces a report with counts and no fixture.

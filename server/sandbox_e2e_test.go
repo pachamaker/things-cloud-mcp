@@ -417,6 +417,14 @@ func TestSandboxE2E(t *testing.T) {
 		}
 	})
 
+	t.Run("reject_nonproject_area_move", func(t *testing.T) {
+		posts := h.cloud.stats().CommitPosts
+		_, isError := h.call(t, "things_move_project", map[string]any{"project_uuid": id["task"], "area_uuid": id["area"]})
+		if !isError || h.cloud.stats().CommitPosts != posts {
+			t.Fatal("moving a to-do as a project must fail without a commit")
+		}
+	})
+
 	t.Run("tool_coverage", func(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), sandboxCallTimeout)
 		defer cancel()
