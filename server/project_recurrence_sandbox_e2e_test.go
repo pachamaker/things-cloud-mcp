@@ -239,9 +239,10 @@ func sandboxProjectRepeatSnapshot(live map[string]*foldedEntity, project string)
 }
 
 func TestMoveRecurringProjectSandbox(t *testing.T) {
-	project, targetTitle := os.Getenv("THINGS_E2E_RECURRING_PROJECT"), os.Getenv("THINGS_E2E_MOVE_TARGET_AREA")
-	if validateUUID("project_uuid", project) != nil || targetTitle == "" {
-		t.Fatal("an explicit sandbox project UUID and target Area title are required")
+	projectTitle := os.Getenv("THINGS_E2E_RECURRING_PROJECT")
+	sourceTitle, targetTitle := os.Getenv("THINGS_E2E_MOVE_SOURCE_AREA"), os.Getenv("THINGS_E2E_MOVE_TARGET_AREA")
+	if !sandboxTestProjectTitle(projectTitle) || sourceTitle == "" || targetTitle == "" || sourceTitle == targetTitle {
+		t.Fatal("an explicit sandbox test project title and two distinct Areas are required")
 	}
 	h := startSandboxHarness(t, harnessReadOnly)
 	readHistory := func() map[string]*foldedEntity {
@@ -253,25 +254,61 @@ func TestMoveRecurringProjectSandbox(t *testing.T) {
 		return foldHistory(items)
 	}
 	before := readHistory()
-	info, found := sandboxRecurringProjects(before)[project]
-	if !found || !sandboxTestProjectTitle(before[project].title()) {
-		t.Fatal("the selected project no longer qualifies as an active sandbox test project with a live repeat")
+	areas := listAllPages[areaOutput](h, t, "things_list_areas", nil)
+	findArea := func(title string) string {
+		t.Helper()
+		var id string
+		for _, area := range areas {
+			if area.Title == title {
+				if id != "" {
+					t.Fatal("a sandbox Area title is ambiguous")
+				}
+				id = area.UUID
+			}
+		}
+		if validateUUID("area_uuid", id) != nil {
+			t.Fatal("a configured sandbox Area does not exist")
+		}
+		return id
+	}
+	source, target := findArea(sourceTitle), findArea(targetTitle)
+	var project string
+	var info recurrentProjectCandidate
+	for id, candidate := range sandboxRecurringProjects(before) {
+		if before[id].title() != projectTitle || candidate.area != source {
+			continue
+		}
+		if project != "" {
+			t.Fatal("multiple matching test projects in the source Area")
+		}
+		project, info = id, candidate
+	}
+	if validateUUID("project_uuid", project) != nil {
+		t.Fatal("the named active project with a live repeat was not found in the source Area; no write attempted")
 	}
 	originalRepeats := sandboxProjectRepeatSnapshot(before, project)
-	var target string
-	for _, area := range listAllPages[areaOutput](h, t, "things_list_areas", nil) {
-		if area.Title == targetTitle {
-			if target != "" {
-				t.Fatal("target sandbox Area title is ambiguous")
+	weeklyPair := false
+	for id, task := range originalRepeats {
+		var rule map[string]json.RawMessage
+		if json.Unmarshal(task.Fields["rr"], &rule) != nil {
+			continue
+		}
+		frequency, _ := jsonInt(rule["fu"])
+		if frequency != 256 || recurrenceProjectRoot(before, id) != project {
+			continue
+		}
+		for childID, child := range originalRepeats {
+			if slices.Contains(jsonIDs(child.Fields["rt"]), id) && recurrenceProjectRoot(before, childID) == project {
+				weeklyPair = true
+				break
 			}
-			target = area.UUID
 		}
 	}
-	if target == info.area || validateUUID("area_uuid", target) != nil {
-		t.Fatal("target Area must exist and differ from the current Area")
+	if !weeklyPair {
+		t.Fatal("no weekly template with a linked instance under the selected project; no write attempted")
 	}
 	originalProject := h.getTask(t, project)
-	if originalProject.UUID != project || originalProject.Type != "project" || originalProject.Status != "open" ||
+	if originalProject.UUID != project || originalProject.Title != projectTitle || originalProject.Type != "project" || originalProject.Status != "open" ||
 		originalProject.AreaID != info.area || originalProject.InTrash || originalProject.RecurrenceKind != "none" {
 		t.Fatal("MCP read-back does not match the discovered open project")
 	}
@@ -342,7 +379,7 @@ func TestMoveRecurringProjectSandbox(t *testing.T) {
 	}
 	writeProjectAreaCapture(t, h, map[string]any{
 		"project_uuid": project, "source_area_uuid": info.area, "target_area_uuid": target,
-		"history_slot": slot, "recurrence_objects_unchanged": len(originalRepeats),
+		"history_slot": slot, "recurrence_objects_unchanged": len(originalRepeats), "weekly_template_and_instance_verified": true,
 		"templates_in_project": info.templates, "instances_in_project": info.instances, "post_count": 1,
 	})
 	t.Logf("verified project=%s source_area=%s target_area=%s slot=%d templates_in_project=%d instances_in_project=%d recurrence_objects_unchanged=%d POSTs=1", project, info.area, target, slot, info.templates, info.instances, len(originalRepeats))

@@ -34,8 +34,8 @@ on:
         description: Existing target Area title in the sandbox
         type: string
         required: false
-      recurring_project_uuid:
-        description: Explicit existing sandbox test project from the discovery run
+      recurring_project_title:
+        description: Exact existing sandbox test project title
         type: string
         required: false
   schedule:
@@ -250,7 +250,8 @@ jobs:
           THINGS_SANDBOX_PASSWORD: ${{ secrets.THINGS_SANDBOX_PASSWORD }}
           THINGS_E2E_REQUIRE_RUN: "1"
           THINGS_E2E_CAPTURE_OUT: ${{ runner.temp }}/recurring-project-check.json
-          THINGS_E2E_RECURRING_PROJECT: ${{ inputs.recurring_project_uuid }}
+          THINGS_E2E_RECURRING_PROJECT: ${{ inputs.recurring_project_title }}
+          THINGS_E2E_MOVE_SOURCE_AREA: ${{ inputs.project_area_source }}
           THINGS_E2E_MOVE_TARGET_AREA: ${{ inputs.project_area_target }}
         run: go test -tags e2e -run '^TestMoveRecurringProjectSandbox$' -count=1 -v -timeout 15m ./server
 
