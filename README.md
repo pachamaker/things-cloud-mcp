@@ -2,6 +2,8 @@
 
 A self-hosted Go server for connecting Things 3 to MCP clients. It syncs Things Cloud into a local SQLite mirror and exposes task reads and optional writes over Streamable HTTP. This is an unofficial integration using a private protocol.
 
+[View Things Cloud MCP on Glama](https://glama.ai/mcp/servers/pachamaker/things-cloud-mcp)
+
 ## Quickstart: read your sandbox Inbox
 
 Clone this repository and use the Go toolchain specified in [go.mod](go.mod). Use a separate Things Cloud test account. In Bash, enter its credentials when prompted and start the server from the repository root:
