@@ -15,6 +15,24 @@ import (
 // unset, it writes into the test's temp directory.
 const envSandboxCaptureOut = "THINGS_E2E_CAPTURE_OUT"
 
+func writeSandboxCapture(t *testing.T, h *sandboxHarness, data any, filename string) {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := encodeCaptureJSON(&buf, data, "  "); err != nil {
+		t.Fatal(err)
+	}
+	if data := buf.String(); h.red.redact(data) != data || strings.Contains(data, "@") {
+		t.Fatal("capture failed secret redaction")
+	}
+	path := os.Getenv(envSandboxCaptureOut)
+	if path == "" {
+		path = filepath.Join(t.TempDir(), filename)
+	}
+	if err := os.WriteFile(path, buf.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestSandboxRecurrenceCapture reads every history item the official Things
 // apps wrote for the repeating seeds (templates, generated instances and what
 // hangs off them) and writes them, sanitized, as a capture fixture

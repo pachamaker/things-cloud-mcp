@@ -24,6 +24,32 @@ objects and seeds. Any other ID becomes `<other id>`, any other string
 `<redacted N chars>`, with its path listed in `redacted`. IDs are the sandbox account's
 real ones; the harness prints them in CI logs anyway.
 
+## Capturing a task cancellation
+
+In the official Things app on the sandbox account, create and sync a plain,
+open to-do. Save its Things link, cancel it, and sync again. Keep the app
+version and device with the capture. Use the `id` from the saved link and the
+sandbox credentials configured in `THINGS_SANDBOX_ENV_FILE`:
+
+```bash
+THINGS_E2E_CANCEL_UUID='<sandbox to-do ID>' \
+THINGS_E2E_CAPTURE_OUT='/tmp/task-cancellation.json' \
+go test -tags e2e -run '^TestCaptureTaskCancellation$' -count=1 -v ./server
+```
+
+The collector reads sandbox history, replaces the selected task ID, sanitizes
+the payload and sends no commits. It reports how many entries it decoded in
+the same slot and logs the count of skipped entries across history. If any
+entries were skipped, the reported slot size is a lower bound.
+Check that the capture contains the expected native operation before using it
+as tested protocol evidence.
+
+To look for an existing cancellation without using a task ID, dispatch the
+`capture-cancellation` mode of the Sandbox e2e workflow from an allowed ref.
+It uses the same read-only collector and finds the latest matching transition.
+The history payload by itself cannot identify the app, version, or device that
+sent it.
+
 ## `recurrence-seeds-2026-10-11.json`
 
 Seeds 12 and 13 of `docs/testing/sandbox-e2e.md`: `SEED repeat weekly` (every week,

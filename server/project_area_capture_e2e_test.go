@@ -3,9 +3,7 @@
 package main
 
 import (
-	"bytes"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -39,7 +37,7 @@ func TestCaptureProjectAreaMove(t *testing.T) {
 			report.Fixture.CapturedOn = h.today.String()
 			report.Fixture.HistoryHead = h.startIndex
 		}
-		writeProjectAreaCapture(t, h, report)
+		writeSandboxCapture(t, h, report, "project-area-move.json")
 		t.Logf("scanned %d history items; project Area moves: Task6=%d Task7=%d; zero commits",
 			len(items), report.Task6, report.Task7)
 		return
@@ -51,25 +49,6 @@ func TestCaptureProjectAreaMove(t *testing.T) {
 	fx.Source = "read-only sandbox project Area move; record native client version and provenance separately"
 	fx.CapturedOn = h.today.String()
 	fx.HistoryHead = h.startIndex
-	writeProjectAreaCapture(t, h, fx)
+	writeSandboxCapture(t, h, fx, "project-area-move.json")
 	t.Logf("exported %d project records, %d redactions, zero commits", len(fx.Items), len(fx.Redacted))
-}
-
-func writeProjectAreaCapture(t *testing.T, h *sandboxHarness, data any) {
-	t.Helper()
-	var buf bytes.Buffer
-	if err := encodeCaptureJSON(&buf, data, "  "); err != nil {
-		t.Fatal(err)
-	}
-	if data := buf.String(); h.red.redact(data) != data || strings.Contains(data, "@") {
-		t.Fatal("capture failed secret redaction")
-	}
-	path := os.Getenv(envSandboxCaptureOut)
-	if path == "" {
-		path = filepath.Join(t.TempDir(), "project-area-move.json")
-	}
-	if err := os.WriteFile(path, buf.Bytes(), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
 }
