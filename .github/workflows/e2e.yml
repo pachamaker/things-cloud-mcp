@@ -20,7 +20,7 @@ on:
       mode:
         description: Sandbox suite to run
         type: choice
-        options: [full, rollback, capture-heading, capture-project-area, discover-project-area, move-project-area, heading, read-inbox, compose-smoke, verify-cancellation, discover-project-cancellation]
+        options: [full, rollback, capture-heading, capture-project-area, discover-project-area, move-project-area, heading, read-inbox, compose-smoke, verify-cancellation, discover-project-cancellation, prepare-project-cancellation]
         default: full
       project_area_event:
         description: Optional historical move slot and prior Area event (move:previous)
@@ -140,8 +140,8 @@ jobs:
           fi
 
   discover-project-cancellation:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'discover-project-cancellation' }}
-    name: Project cancellation history (read-only)
+    if: ${{ github.event_name == 'workflow_dispatch' && (inputs.mode == 'discover-project-cancellation' || inputs.mode == 'prepare-project-cancellation') }}
+    name: Project cancellation sandbox (manual)
     runs-on: ubuntu-latest
     environment: things-sandbox
     timeout-minutes: 20
@@ -154,6 +154,7 @@ jobs:
           go-version-file: go.mod
           cache: true
       - name: Read and summarize sandbox history
+        if: ${{ inputs.mode == 'discover-project-cancellation' }}
         env:
           THINGS_SANDBOX_USERNAME: ${{ secrets.THINGS_SANDBOX_USERNAME }}
           THINGS_SANDBOX_PASSWORD: ${{ secrets.THINGS_SANDBOX_PASSWORD }}
@@ -161,12 +162,20 @@ jobs:
           THINGS_E2E_CAPTURE_OUT: ${{ runner.temp }}/project-cancellation-history.json
         run: go test -tags e2e -run '^Test(DiscoverProjectCancellation|ProjectCancellationDiscovery)$' -count=1 -v -timeout 15m ./server
       - name: Upload anonymized project-cancellation report
+        if: ${{ inputs.mode == 'discover-project-cancellation' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: project-cancellation-history-${{ github.run_id }}
           path: ${{ runner.temp }}/project-cancellation-history.json
           if-no-files-found: error
           retention-days: 7
+      - name: Prepare one synthetic project for native cancellation
+        if: ${{ inputs.mode == 'prepare-project-cancellation' }}
+        env:
+          THINGS_SANDBOX_USERNAME: ${{ secrets.THINGS_SANDBOX_USERNAME }}
+          THINGS_SANDBOX_PASSWORD: ${{ secrets.THINGS_SANDBOX_PASSWORD }}
+          THINGS_E2E_REQUIRE_RUN: "1"
+        run: go test -tags e2e -run '^TestPrepareProjectCancellationFixture$' -count=1 -v -timeout 15m ./server
 
   verify-cancellation:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'verify-cancellation' }}
