@@ -1,6 +1,6 @@
 # MCP tool reference
 
-## MCP tools (36)
+## MCP tools
 
 Once connected, an MCP client can use the supported operations below:
 
@@ -9,12 +9,12 @@ Once connected, an MCP client can use the supported operations below:
 - **Create** — tasks (with notes, dates, deadlines, project, tags), projects, areas, tags, headings, and checklist items
 - **Edit** — title, notes, dates, deadlines, project, area, and tags (recurrence is not supported and repeating to-dos are read-only, see below)
 - **Organise** — move tasks between Today, Anytime, Someday, and Inbox
-- **Complete & restore** — complete or reopen tasks and checklist items; trash and untrash
+- **Close & restore** — complete, cancel, reopen, trash or restore eligible to-dos. Complete or reopen checklist items. Project cancellation and completion are handled in Things.
 
 <details>
 <summary>Full tool reference</summary>
 
-### Bounded reads (next major release)
+### Bounded reads (since v4.0.0)
 
 Collection reads now return `{items, returned, total, has_more, next_offset, revision,
 today, timezone, page_limited_by}`. The default page size is **25**, maximum **100**.

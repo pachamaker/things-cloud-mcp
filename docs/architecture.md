@@ -1,8 +1,8 @@
 # Architecture
 
-Current state (after the upstream SDK migration, ADR-0001, 2026-10-11) and target state
-of the Things Cloud MCP server.
-Decisions that move us from one to the other live in [`docs/adr/`](adr/).
+Reference for maintainers and operators. The current state describes `v4.5.0`
+(`0c14869`), verified on 2026-12-05. Section 7 records the target design.
+See the [architecture decisions](adr/README.md).
 
 ## 1. Goal and constraints
 
@@ -14,13 +14,28 @@ web) through Claude or ChatGPT, from anywhere, without a Mac being online.
 | Constraint | Consequence |
 |---|---|
 | Things has no public API; only the private Things Cloud sync protocol | We speak that protocol directly and own every byte we write (see [`protocol/things-cloud.md`](protocol/things-cloud.md)) |
-| Things Cloud accepts any payload and lets clients choke on it | All validation happens in this server; write paths must be evidence-based |
+| The private protocol can accept writes that the official apps cannot handle | MCP checks the requested change and SDK preflight also constrains supported Task7 writes |
 | Claude/ChatGPT call remote MCP servers from their own cloud, not from the phone | The server must be reachable over public HTTPS and must authenticate callers (OAuth) |
 | Single user, single Things account | No multi-tenancy; SQLite is enough; one process |
 | Repetition, Today "confirmation" and similar logic run inside the Things apps | The server sees their results only after an app syncs; some views must be derived |
 
 **Quality attributes, in priority order:** data safety → correctness of views →
 security → operability → latency → breadth of features.
+
+### What the owner can do through MCP
+
+| Scenario | Available operations |
+|---|---|
+| Review and plan | Read Inbox, Today, Anytime, Upcoming, Someday and completed tasks. Search titles and notes or inspect a task, its checklist, a project, an Area or tags. |
+| Capture and triage | Create a to-do with notes, start date, deadline and existing tags. Put it in a project or heading, reschedule it, move it to an Area, or send it to Inbox. |
+| Organise a project | Create projects, Areas, tags, headings and checklist items. Move an open project to an existing Area while preserving its UUID and contents. |
+| Close or recover a to-do | Complete, cancel, reopen, trash or restore an eligible to-do. Cancellation is a separate status, and a repeated cancellation sends no second commit. |
+
+The API is [documented by tool](mcp-tools.md). The server exposes both personal
+read-only workflows and owner-authorised writes. Scheduling a task sets its start
+date or deadline. Recurrence, automatic reminders and project completion or
+cancellation remain operations in Things. Some registered guarded heading or
+ordering actions return a protocol-evidence error for unsupported writes.
 
 ## 2. System context
 
@@ -48,21 +63,20 @@ flowchart LR
 
 The server is just another sync client of Things Cloud, next to the official apps.
 
-## 3. Containers
+## 3. Runtime and deployment
 
 ```mermaid
 flowchart TB
-  subgraph Host["VPS (Docker Compose)"]
-    proxy[Caddy<br/>TLS termination · rate limit]
-    idp[Pocket ID<br/>OAuth 2.1 AS · passkeys]
+  subgraph Host["VPS"]
+    proxy[Reverse proxy<br/>public HTTPS]
+    idp[Pocket ID<br/>OAuth issuer · passkeys]
     subgraph App["things-cloud-mcp (single Go process)"]
-      transport[Transport<br/>/mcp · /.well-known · /api]
-      engine[Engine<br/>queries · commands · clock]
+      transport[HTTP<br/>/mcp · OAuth metadata · health]
+      engine[Server<br/>queries · commands · owner clock]
       syncer[Sync engine<br/>history → SQLite]
-      writer[History writer<br/>commit · 409 retry]
+      writer[History writer<br/>validated commits]
     end
     db[(SQLite WAL<br/>$DATA_DIR/things-upstream.db)]
-    audit[(Write audit log<br/>/data/audit.jsonl)]
   end
   cloud[(Things Cloud)]
 
@@ -71,24 +85,36 @@ flowchart TB
   transport -. "validate JWT (JWKS)" .-> idp
   engine --> syncer --> db
   engine --> writer
-  writer --> audit
   syncer --> cloud
   writer --> cloud
 ```
 
-Today `transport` and `engine` are fused in `server/` with package-level globals, there
-is no audit log, and the OAuth resource server (`server/auth.go`) has not been run against
-Pocket ID yet. The target split is described
-in §7.
+The owner deployment was running a digest-pinned `v4.5.0` container in Docker
+Compose on 2026-12-05. The container was healthy with zero restarts. Nginx
+routes the public MCP hostname to the loopback-bound service. Pocket ID runs
+in a separate container. Writes are enabled and date calculations use
+`Europe/Moscow`. The [reference VPS setup](deployment/vps.md) uses Caddy.
+
+`GET /` reports HTTP availability and server version. The HTTPS `/mcp` route
+checks the OAuth token's issuer, audience, allowed subject and scopes. A
+`things.read` token can read. A `things.write` scope together with server-side
+`ENABLE_WRITES=true` enables writes. Successful authorisation still leaves
+tool-specific validity and safety checks in place. The client's displayed
+tool list may need an explicit metadata refresh after a server upgrade.
+
+At verification, the deployment advertised both scopes in its OAuth metadata.
+Unauthenticated `/mcp` returned `401` and the former REST health path returned
+`404`. This check covered the server's discovery and authentication responses.
 
 ## 4. Code map (current)
 
 This module (`github.com/pachamaker/things-cloud-mcp`) contains only the server. The
 protocol client and the sync engine are the
 [`arthursoares/things-cloud-sdk`](https://github.com/arthursoares/things-cloud-sdk)
-dependency, pinned in `go.mod` (v0.6.0) and replaced by one commit of the fork
-`pachamaker/things-cloud-sdk` that carries the fixes proposed upstream (`rr`/`rt`,
-`sb`/`dds`/`tir`, tombstones without a target; ADR-0001). Differences from the embedded
+dependency. The `v4.5.0` [module pin](../go.mod) resolves it to the fork's
+`fork-integration` commit `4b9b52e`. The fork retains recurrence and placement
+fields, handles tombstones without a target and supports fixed-ancestor Task7
+writes and sparse to-do cancellation (ADR-0001). Differences from the embedded
 copy this repo used to carry: `docs/2026-10-10-upstream-sdk-spike.md` §3–§4.
 
 | Path | Role | Notes |
@@ -97,7 +123,8 @@ copy this repo used to carry: `docs/2026-10-10-upstream-sdk-spike.md` §3–§4.
 | `server/mirror.go` | Owns the mirror file and its Syncer; history check (account key + head vs the stored key + cursor) and rebuild | KI-28; one backup `things-upstream.db.before-rebuild` |
 | `server/auth.go` | OAuth resource server: config, JWKS cache, RFC 9068 token checks, RFC 9728 metadata, per-tool scopes | Every data route goes through a `gate` (KI-07) |
 | `server/mcp.go` | MCP tool registry and read handlers, output formatting | `mark3labs/mcp-go` v0.44, Streamable HTTP, stateless |
-| `server/write.go` | All write commands, wire payload builders, ID generator, `historyWrite` | One item per commit; global `historyMu`; `repeat` always rejected (KI-01) |
+| `server/write.go`, `server/preconditions.go` | Common write commands, wire payload builders, ID generator and validation | `historyMu` serialises writes. Preconditions use a synced mirror and reject recurrence writes. |
+| `server/task_cancel.go`, `server/project_area_move.go`, `server/project_triage*.go` | Cancellation, project Area moves and guarded project organisation | Checked-ancestor writes and read-back where supported. Guarded operations require version and request IDs. |
 | `server/readmodel.go` | Read model over SDK `State`: pagination, open-list filtering (canceled excluded), completed range | Loads full lists, then pages in Go (KI-18) |
 | `server/views.go` | View classifier (Inbox/Today/Anytime/Someday/Upcoming, This Evening) over `State.AllTasks` | Compares civil dates against the owner's day; reads `dds` and `sb`, not `tir` (KI-02) |
 | `server/today.go` | `THINGS_TIMEZONE` parsing, `ownerToday()` | Global `ownerZone`, set once in `main` |
@@ -105,7 +132,7 @@ copy this repo used to carry: `docs/2026-10-10-upstream-sdk-spike.md` §3–§4.
 | `server/syncgate.go` | Serialises and coalesces `Syncer.Sync()`, backs off on 429, runs history checks and background rebuilds with backoff, logs the history items the SDK skips | The SDK `Syncer` has no lock (KI-27, KI-28); skipped items: KI-29 |
 | `server/redact.go` | Hides the URL of a failed Things Cloud request where SDK errors enter the server (sync gate, `historyWrite`, startup) | The URL carries the history key, a bearer capability (KI-35) |
 | SDK `thingscloud` | HTTP client, histories, items, wire types (`Task6`/`Task7`), Base58 codec, notes, account | `History.Write` refuses non-canonical IDs |
-| SDK `sync` | `Syncer`: incremental pull, per-batch cursor, cache replay with backup, SQLite store, `State` queries | The fork stores `rr`, `rt`, `sb`, `dds`, `tir` (`TaskReplayVersion` 5: an older cache is replayed once on first start) and skips tombstones without a target as `ItemSkipped` |
+| SDK `sync` | `Syncer`: incremental pull, per-batch cursor, cache replay with backup, SQLite store, `State` queries | The fork stores `rr`, `rt`, `sb`, `dds` and `tir`, and skips tombstones without a target as `ItemSkipped`. |
 | `tests/*.sh` | Black-box scripts against a deployed server | Hit a real account; must target a sandbox |
 
 ## 5. Runtime flows (current)
@@ -136,8 +163,10 @@ sequenceDiagram
   M-->>A: JSON text
 ```
 
-A burst of reads costs one round trip to Things Cloud. Sync failures surface as
-tool errors (since 2026-03-05) instead of stale data.
+Nearby reads share the sync gate. A recent successful sync can be reused for
+up to two seconds. New history may require multiple requests. A sync failure
+surfaces as a tool error. Collection responses are revision-bound and paged.
+They omit notes by default and cap the compact JSON response at 24 KiB.
 
 The gate also keeps the mirror on the account's current history (KI-28): every 15 min on
 reads, after a 404 on the mirrored history and before writes (at most a minute old) it
@@ -155,20 +184,28 @@ sequenceDiagram
   participant H as History (writer)
   participant C as Things Cloud
   participant S as Syncer
-  A->>W: tools/call things_edit_task
-  W->>W: validate input shape (Base58, dates)
-  Note over W: no check that the target exists or has the right type (KI-10)
-  W->>H: lock historyMu, Sync() head index
-  H->>C: GET /history/{id}
-  W->>C: POST /commit?ancestor-index=N  (1 item)
-  alt 409 Conflict
-    W->>C: GET /history/{id} then retry once
+  A->>W: tools/call things_cancel_task
+  W->>S: Sync before write
+  W->>W: Validate the target in SQLite
+  alt Already canceled
+    W-->>A: canceled
+  else Open and eligible
+    W->>H: WriteAtAncestor using checked cursor
+    H->>C: Task7 preflight and sparse commit
+    alt Accepted
+      W->>S: Sync and verify canceled
+      W-->>A: canceled
+    else Conflict
+      W-->>A: Reread before retrying
+    end
   end
-  W->>S: Sync() (best effort)
-  W-->>A: {"status":"updated","uuid":...}
 ```
 
-A write costs three to five round trips and returns no resulting state.
+Write semantics depend on the command. Ordinary `historyWrite` commands can
+retry once on a stale ancestor and refresh the mirror on a best-effort basis.
+Guarded operations such as cancellation and project Area moves bind the commit
+to the checked history cursor, report conflicts and verify the resulting
+state. The Things Cloud history is authoritative. SQLite is a rebuildable mirror.
 
 ## 6. Domain model
 
@@ -200,11 +237,14 @@ Ubiquitous language (use these words in code, tools and docs):
 | When / start date | Day the item becomes active | `sr` (+`tir` for Today) |
 | This Evening | Sub-section of Today | `sb=1` |
 | Deadline | Hard due date | `dd` |
-| Logbook | Completed or canceled items | `ss∈{2,3}` |
+| Things Logbook | Completed or canceled items. The MCP completed view returns completed to-dos, and `things_get_task` can still read a known canceled to-do. | `ss∈{2,3}` |
 | Repeating template / instance | Hidden rule-bearing item / generated copy | `rr` / `rt` |
 | Civil date | A calendar date in the owner's timezone, no time | encoded as midnight UTC |
 
-## 7. Target architecture
+## 7. Target architecture (design)
+
+The diagram below records the proposed package split. The running service
+still has handlers, use cases and infrastructure wiring in `server/`.
 
 ```mermaid
 flowchart TB
@@ -239,7 +279,7 @@ Principles:
    log. No package-level mutable state. Handlers receive it explicitly.
 2. **Domain is pure.** View classification, date maths and wire encoding are pure
    functions of (entity, today, timezone) and are table-tested.
-3. **Commands are validated against the mirror before any byte leaves the process**
+3. **Commands are validated against the mirror before sending a commit**
    (ADR-0004), committed as one history commit (single or batch), audited, then
    read back and returned.
 4. **Wire encoders are an allowlist.** A mutation that is not backed by a capture
@@ -250,17 +290,15 @@ Principles:
 6. **Transport is replaceable.** Upgrading `mcp-go` or switching to the official Go
    SDK touches only `transport/`.
 
-Migration is incremental (strangler): extract `domain/civil` and `domain/view` first
-(fixes KI-02/03), then `Engine`, then preconditions and the allowlist, then OAuth.
-See [`roadmap.md`](roadmap.md).
+See the [roadmap](roadmap.md) for milestones and exit criteria.
 
 ## 8. Cross-cutting concerns
 
 | Concern | Current | Target |
 |---|---|---|
-| AuthN to the server | OAuth 2.1 bearer tokens on `/mcp` and `/api` (`server/auth.go`), or local-only without auth on `127.0.0.1` | same, verified end to end with Pocket ID (ADR-0002) |
-| Secrets | env vars; password logged in `DEBUG` (KI-09) | env/secret files; redaction tested |
+| AuthN to the server | OAuth bearer tokens on `/mcp`. Local-only mode binds to loopback. Former REST routes return 404. | Continue verifying compatible remote clients and proxy setups (ADR-0002). |
+| Secrets | Deployment configuration supplies credentials. SDK request debugging stays off and history URLs are redacted. | Preserve tested secret handling. |
 | Time | owner's IANA timezone (`THINGS_TIMEZONE`, UTC if unset) through `domain/civil`; pure date logic takes `today` | injectable clock end to end (ADR-0003) |
-| Observability | `log.Printf` | structured logs (`log/slog`), request id, write audit log, `/healthz` + `/readyz` |
-| Backups | none | nightly copy of SQLite + audit log; the cloud stays the source of truth |
-| Testing | unit tests in `server/`; shell scripts against real account | unit, captures, conformance snapshots, sandbox e2e (ADR-0005, ADR-0007) |
+| Observability | Process logs and a versioned health endpoint. Guarded triage records request outcomes. | Structured logs and a general write audit log (ADR-0004). |
+| Recovery | Mirror sync/rebuild with a pre-rebuild copy. The owner deployment keeps a Compose rollback copy for the previous image. | Use the [deployment runbook](deployment/vps.md) for upgrades, cache recovery and rollback. |
+| Testing | Unit and race tests, native wire captures, conformance snapshots and separate sandbox workflows. | Expand native-client coverage for verified protocol changes (ADR-0005, ADR-0007). |
