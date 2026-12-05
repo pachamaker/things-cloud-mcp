@@ -361,6 +361,19 @@ changes from -1138 to -2077. The move must be sent at the history ancestor
 used to verify the project and destination. See the
 [sanitized capture](../../testdata/captures/project-area-move-2026-12-02.json).
 
+### Task cancellation
+
+Sandbox history slot 1668 contains one `t:1` `Task7` transition from an open,
+ordinary to-do to canceled. Its only fields are `ss:2`, a positive `sp` stop
+instant and a positive `md` modification instant. The history does not identify
+the originating client or its version. The capture job skipped no entries and
+sent no commits. See the [sanitized capture](../../testdata/captures/task-cancellation-2026-12-05.json)
+and the [sandbox capture run](https://github.com/pachamaker/things-cloud-mcp/actions/runs/47507693262).
+
+The MCP writer uses the history cursor that justified the status transition,
+does not retry a stale commit and reads back the canceled state after sync.
+Official Things on Mac and iOS still need a round trip for this operation.
+
 ## 8. Adding a new write (procedure)
 
 1. Perform the action in the official Things app on a **sandbox account** while

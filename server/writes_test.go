@@ -12,7 +12,7 @@ import (
 )
 
 var writeToolNames = []string{
-	"things_create_task", "things_complete_task", "things_edit_task", "things_trash_task",
+	"things_create_task", "things_complete_task", "things_cancel_task", "things_edit_task", "things_trash_task",
 	"things_move_to_today", "things_move_to_anytime", "things_move_to_someday", "things_move_to_inbox",
 	"things_uncomplete_task", "things_untrash_task",
 	"things_create_area", "things_create_tag", "things_create_heading", "things_create_project", "things_move_project",

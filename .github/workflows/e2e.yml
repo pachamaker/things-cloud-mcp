@@ -20,7 +20,7 @@ on:
       mode:
         description: Sandbox suite to run
         type: choice
-        options: [full, rollback, capture-heading, capture-project-area, discover-project-area, move-project-area, heading, read-inbox, compose-smoke, capture-cancellation]
+        options: [full, rollback, capture-heading, capture-project-area, discover-project-area, move-project-area, heading, read-inbox, compose-smoke, capture-cancellation, verify-cancellation]
         default: full
       project_area_event:
         description: Optional historical move slot and prior Area event (move:previous)
@@ -140,8 +140,8 @@ jobs:
           fi
 
   capture-cancellation:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'capture-cancellation' }}
-    name: Task cancellation capture (read-only)
+    if: ${{ github.event_name == 'workflow_dispatch' && (inputs.mode == 'capture-cancellation' || inputs.mode == 'verify-cancellation') }}
+    name: Task cancellation sandbox (manual)
     runs-on: ubuntu-latest
     environment: things-sandbox
     timeout-minutes: 20
@@ -153,9 +153,18 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - name: Verify the collector offline
-        run: go test -run '^TestTaskCancellationCapture$' -count=1 ./server
+      - name: Verify the collector and cancellation firewall offline
+        run: go test -run '^TestTaskCancellation(Capture|CaptureMatchesWrite|Firewall)$' -count=1 ./server
+      - name: Prepare the unmerged SDK candidate for this isolated run
+        if: ${{ inputs.mode == 'verify-cancellation' }}
+        run: |
+          cp go.mod "$RUNNER_TEMP/cancellation.mod"
+          cp go.sum "$RUNNER_TEMP/cancellation.sum"
+          go mod edit -modfile="$RUNNER_TEMP/cancellation.mod" \
+            '-replace=github.com/arthursoares/things-cloud-sdk=github.com/pachamaker/things-cloud-sdk@v0.6.1-0.20261205101518-f20bd4584d4b'
+          go mod download -modfile="$RUNNER_TEMP/cancellation.mod" github.com/arthursoares/things-cloud-sdk
       - name: Read sandbox history (zero commits)
+        if: ${{ inputs.mode == 'capture-cancellation' }}
         env:
           THINGS_SANDBOX_USERNAME: ${{ secrets.THINGS_SANDBOX_USERNAME }}
           THINGS_SANDBOX_PASSWORD: ${{ secrets.THINGS_SANDBOX_PASSWORD }}
@@ -164,12 +173,20 @@ jobs:
           THINGS_E2E_CAPTURE_OUT: ${{ runner.temp }}/task-cancellation.json
         run: go test -tags e2e -run '^TestCaptureTaskCancellation$' -count=1 -v -timeout 15m ./server
       - name: Upload sanitized cancellation capture
+        if: ${{ inputs.mode == 'capture-cancellation' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: task-cancellation-${{ github.run_id }}
           path: ${{ runner.temp }}/task-cancellation.json
           if-no-files-found: error
           retention-days: 7
+      - name: Verify cancellation on one run-owned to-do
+        if: ${{ inputs.mode == 'verify-cancellation' }}
+        env:
+          THINGS_SANDBOX_USERNAME: ${{ secrets.THINGS_SANDBOX_USERNAME }}
+          THINGS_SANDBOX_PASSWORD: ${{ secrets.THINGS_SANDBOX_PASSWORD }}
+          THINGS_E2E_REQUIRE_RUN: "1"
+        run: go test -modfile="$RUNNER_TEMP/cancellation.mod" -tags e2e -run '^TestCancelTaskSandbox$' -count=1 -v -timeout 15m ./server
 
   heading:
     if: ${{ github.event_name == 'workflow_dispatch' && (inputs.mode == 'capture-heading' || inputs.mode == 'capture-project-area' || inputs.mode == 'discover-project-area' || inputs.mode == 'heading') }}

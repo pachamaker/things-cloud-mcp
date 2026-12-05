@@ -815,6 +815,11 @@ func newMCPHandler(writes bool) http.Handler {
 		),
 	), mcpCompleteTask)
 
+	addWrite(mcp.NewTool("things_cancel_task",
+		mcp.WithDescription("Cancel an open, non-repeating Things to-do and verify its status. An already canceled to-do requires no change. Reopen a canceled to-do with things_uncomplete_task."),
+		mcp.WithString("uuid", mcp.Required(), mcp.Description("UUID of the to-do to cancel")),
+	), mcpCancelTask)
+
 	addWrite(mcp.NewTool("things_edit_task",
 		mcp.WithDescription("Edit an existing Things task. Recurrence cannot be set, changed or removed through this server (KI-01); ask the user to do it in the Things app."),
 		mcp.WithString("uuid",
