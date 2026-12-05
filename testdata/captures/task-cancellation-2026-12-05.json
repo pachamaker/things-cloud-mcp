@@ -1,0 +1,27 @@
+{
+  "source": "read-only sandbox cancellation capture; record native client version and provenance separately",
+  "captured_on": "2026-12-05",
+  "history_head": 3537,
+  "objects": [
+    {
+      "uuid": "6FDoCyQv9EMyWKBU2uokkb",
+      "role": "canceled to-do"
+    }
+  ],
+  "items": [
+    {
+      "index": 1668,
+      "slot_items": 1,
+      "uuid": "6FDoCyQv9EMyWKBU2uokkb",
+      "role": "canceled to-do",
+      "t": 1,
+      "e": "Task7",
+      "p": {
+        "md": 1793464169.1727819,
+        "sp": 1793464169.1727569,
+        "ss": 2
+      }
+    }
+  ],
+  "redacted": []
+}

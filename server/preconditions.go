@@ -8,8 +8,12 @@ import (
 	"github.com/arthursoares/things-cloud-sdk/sync"
 )
 
-type trashLookup interface {
+type taskLookup interface {
 	Task(uuid string) (*things.Task, error)
+}
+
+type trashLookup interface {
+	taskLookup
 	TasksUnderHeading(headingUUID string, opts sync.QueryOpts) ([]*things.Task, error)
 }
 
@@ -57,7 +61,7 @@ func taskTypeName(t things.TaskType) string {
 
 // lookupTask resolves a task-like object and checks its type. The SDK hides
 // deleted objects, so a missing one is either deleted or a wrong UUID.
-func lookupTask(m mirrorLookup, field, uuid string, want things.TaskType) (*things.Task, error) {
+func lookupTask(m taskLookup, field, uuid string, want things.TaskType) (*things.Task, error) {
 	t, err := m.Task(uuid)
 	if err != nil {
 		return nil, fmt.Errorf("look up %s %s: %w", field, uuid, err)
@@ -98,7 +102,7 @@ func refuseRepeating(t *things.Task, field string) error {
 // requireToDo resolves the to-do a *_task tool changes. Only to-dos are
 // accepted: these tools' payloads are verified for to-dos, not for projects
 // or headings (AGENTS.md rule 2). Repeating ones are refused.
-func requireToDo(m mirrorLookup, uuid string) (*things.Task, error) {
+func requireToDo(m taskLookup, uuid string) (*things.Task, error) {
 	t, err := lookupTask(m, "to-do", uuid, things.TaskTypeTask)
 	if err != nil {
 		return nil, err
@@ -110,7 +114,7 @@ func requireToDo(m mirrorLookup, uuid string) (*things.Task, error) {
 }
 
 // requireActiveToDo additionally refuses to-dos in the trash.
-func requireActiveToDo(m mirrorLookup, uuid string) (*things.Task, error) {
+func requireActiveToDo(m taskLookup, uuid string) (*things.Task, error) {
 	t, err := requireToDo(m, uuid)
 	if err != nil {
 		return nil, err

@@ -293,6 +293,7 @@ refused (KI-01), and no list shows templates (KI-05). This needs the SDK to stor
 | Create to-do (title, notes, when, deadline, project, parent, tags) | `things_create_task` | ✅ verified |
 | Edit title / notes / when / deadline / project / area / tags | `things_edit_task` | ✅ verified; to-dos only, target and references checked first (KI-10) |
 | Complete / reopen / trash / untrash to-do | `things_*_task` | ✅ verified |
+| Cancel an open, non-repeating to-do | `things_cancel_task` | Sparse `Task7` shape captured in sandbox history; native Mac/iOS round trip pending |
 | Move to Today / Anytime / Someday / Inbox | `things_move_to_*` | ✅ verified (Today is the owner's day, `THINGS_TIMEZONE`) |
 | Create project / area / tag / heading | `things_create_*` | ✅ create only |
 | Checklist add / complete / reopen / delete | `things_*_checklist_item` | ✅ verified |

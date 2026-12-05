@@ -332,6 +332,11 @@ cases has not been verified.
   the mirror (exists, not deleted, expected `type`, not a template) and fails fast
   otherwise.
 
+- **Cancellation:** `things_cancel_task` checks for an ordinary open to-do outside
+  the trash, writes using the checked history ancestor and verifies `canceled`
+  after sync. Replaying a cancellation requires no second commit. See the
+  [observed Task7 shape](protocol/things-cloud.md#task-cancellation).
+
 ### KI-11 · `things_smoke_test` is exposed to the LLM
 - **Status:** fixed (phase 0) — the tool is gone; the sandbox e2e harness (KI-34) is the
   write check, run only against the sandbox account · **Evidence:** confirmed (`server/mcp.go:1333` before the fix)

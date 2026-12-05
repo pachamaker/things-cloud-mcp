@@ -64,6 +64,7 @@ For ChatGPT web or another compatible remote MCP client, follow the [VPS setup a
 ## Capabilities and limits
 
 - Read Inbox, Today, projects, tags, completed tasks, and other Things views. See the [tool and pagination reference](docs/mcp-tools.md).
+- Cancel an open, non-repeating to-do with `things_cancel_task` when writes are enabled.
 - Writes are off by default. Recurrence rules can be read, but recurring templates and instances cannot be modified. Check the [release notes](https://github.com/pachamaker/things-cloud-mcp/releases) for the version you run.
 - Project reads and heading assignment are separate capabilities. See [KI-45](docs/known-issues.md) for the evidence and limits around writing heading assignments.
 - This project is not affiliated with Cultured Code. A bad write through the private sync protocol can affect Things data on every device. Start with a separate account and read the [risks](docs/legal-and-risk.md) before enabling writes.

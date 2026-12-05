@@ -49,6 +49,11 @@ A command (single or batch) becomes one history commit. After commit the server 
 and returns the resulting entity view. If the read-back differs from intent, the tool
 returns an error describing the difference.
 
+Task cancellation uses the checked history ancestor for its `Task7` write and
+never retries at a newer ancestor. A task already canceled requires no commit.
+The MCP result confirms the state after sync. A lost commit response calls for
+a fresh read before retrying.
+
 ### 5. Audit log
 Every commit is appended to `/data/audit.jsonl`:
 `{ts, tool, request_id, history_id, ancestor_index, server_head_index, items}` (no

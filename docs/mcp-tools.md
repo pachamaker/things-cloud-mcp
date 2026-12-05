@@ -66,13 +66,19 @@ See [migration, examples and verification](testing/bounded-mcp-reads.md).
 | `things_create_tag` | Create a tag | `title` (req), `shorthand`, `parent` |
 | `things_edit_task` | Edit a task | `uuid` (req), `title`, `note`, `when`, `deadline`, `project`, `heading`, `parent_task`, `area`, `tags`, optional guarded `request_id` and `expected_version` |
 | `things_complete_task` | Complete a task | `uuid` |
-| `things_uncomplete_task` | Reopen a completed task | `uuid` |
+| `things_cancel_task` | Cancel an open, non-repeating to-do and confirm `canceled` after sync. Repeating the request for an already canceled to-do skips the write. | `uuid` |
+| `things_uncomplete_task` | Reopen a completed or canceled task | `uuid` |
 | `things_trash_task` | Move to trash. A heading must be empty, including of archived, recurring or trashed members. | `uuid` |
 | `things_untrash_task` | Restore from trash | `uuid` |
 | `things_move_to_today` | Schedule for today | `uuid` |
 | `things_move_to_anytime` | Move to anytime | `uuid` |
 | `things_move_to_someday` | Move to someday | `uuid` |
 | `things_move_to_inbox` | Move to inbox | `uuid` |
+
+Cancellation rejects completed and trashed to-dos, including to-dos inside a
+trashed project or heading. If another client updates history before the
+commit, reread the to-do before retrying. Older sparse tasks without explicit
+recurrence markers may fail Task7 preflight before a commit is sent.
 
 ### Search tools
 

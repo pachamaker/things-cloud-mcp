@@ -590,12 +590,13 @@ type writeFirewall struct {
 	now func() time.Time
 	loc *time.Location // the server's zone, for the day of a Today placement
 
-	mu              gosync.Mutex
-	mode            firewallMode
-	prefixes        []string
-	owned           map[string]string // uuid → kind
-	violations      []string
-	projectAreaMove [2]string // exact project and destination for a run-owned move
+	mu               gosync.Mutex
+	mode             firewallMode
+	prefixes         []string
+	owned            map[string]string // uuid → kind
+	violations       []string
+	projectAreaMove  [2]string // exact project and destination for a run-owned move
+	taskCancellation string    // one run-owned to-do permitted to change status
 }
 
 func newWriteFirewall(now func() time.Time, loc *time.Location, titlePrefixes ...string) *writeFirewall {
@@ -652,12 +653,40 @@ func (f *writeFirewall) allowsProjectAreaMove(items []wireItem) bool {
 	return validIndex && validTime && modified > 0 && !math.IsInf(modified, 0)
 }
 
+func (f *writeFirewall) allowTaskCancellation(uuid string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.mode != firewallWrites || f.owned[uuid] != "Task6" || thingscloud.ValidateUUID(uuid) != nil {
+		return errors.New("cancellation requires a guarded run-owned to-do")
+	}
+	f.taskCancellation = uuid
+	return nil
+}
+
+// allowsTaskCancellation is called under the firewall lock.
+func (f *writeFirewall) allowsTaskCancellation(items []wireItem) bool {
+	if len(items) != 1 || f.taskCancellation == "" {
+		return false
+	}
+	item := items[0]
+	if item.Kind != "Task7" || item.Action != 1 || item.UUID != f.taskCancellation || len(item.Payload) != 3 {
+		return false
+	}
+	status, validStatus := jsonInt(item.Payload["ss"])
+	stop, validStop := jsonFloat(item.Payload["sp"])
+	modified, validTime := jsonFloat(item.Payload["md"])
+	return validStatus && status == 2 && validStop && stop > 0 && validTime && modified >= stop && !math.IsInf(modified, 0)
+}
+
 // committed records creates once Things Cloud accepted the commit.
 func (f *writeFirewall) committed(items []wireItem) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.allowsProjectAreaMove(items) {
 		f.projectAreaMove = [2]string{}
+	}
+	if f.allowsTaskCancellation(items) {
+		f.taskCancellation = ""
 	}
 	for _, it := range items {
 		if it.Action == 0 && it.Kind != "Tombstone2" {
@@ -699,7 +728,7 @@ func (f *writeFirewall) check(items []wireItem) error {
 	case firewallReadOnly:
 		problems = append(problems, "this harness run is read-only")
 	default:
-		if f.allowsProjectAreaMove(items) {
+		if f.allowsProjectAreaMove(items) || f.allowsTaskCancellation(items) {
 			return nil
 		}
 		for _, it := range items {
