@@ -425,6 +425,14 @@ func TestSandboxE2E(t *testing.T) {
 		}
 	})
 
+	t.Run("reject_project_cancellation", func(t *testing.T) {
+		posts := h.cloud.stats().CommitPosts
+		_, isError := h.call(t, "things_cancel_task", map[string]any{"uuid": id["project"]})
+		if !isError || h.cloud.stats().CommitPosts != posts {
+			t.Fatal("canceling a project must fail without a commit")
+		}
+	})
+
 	t.Run("tool_coverage", func(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), sandboxCallTimeout)
 		defer cancel()
@@ -807,6 +815,7 @@ func (h *sandboxHarness) expectRepeatingRefused(t *testing.T, e *foldedEntity) {
 		args map[string]any
 	}{
 		{"things_complete_task", map[string]any{"uuid": e.UUID}},
+		{"things_cancel_task", map[string]any{"uuid": e.UUID}},
 		{"things_edit_task", map[string]any{"uuid": e.UUID, "title": "SEED must not change"}},
 		{"things_move_to_today", map[string]any{"uuid": e.UUID}},
 		{"things_trash_task", map[string]any{"uuid": e.UUID}},
