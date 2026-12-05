@@ -10,14 +10,25 @@ import (
 func TestCancelTaskSandbox(t *testing.T) {
 	h := startSandboxHarness(t, harnessRun)
 	t.Cleanup(func() { h.cleanupRun(t) })
+	var tag string
+	for _, candidate := range listAllPages[tagOutput](h, t, "things_list_tags", nil) {
+		if candidate.Title == "SEED tag" {
+			if tag != "" {
+				t.Fatal("sandbox tag SEED tag is ambiguous")
+			}
+			tag = candidate.UUID
+		}
+	}
+	if tag == "" {
+		t.Fatal("sandbox tag SEED tag is missing")
+	}
 	project := h.create(t, "things_create_project", map[string]any{"title": h.prefix + "cancel project"})
-	tag := h.create(t, "things_create_tag", map[string]any{"title": h.prefix + "cancel tag"})
 	title := h.prefix + "cancel to-do"
 	uuid := h.create(t, "things_create_task", map[string]any{
 		"title": title, "note": "Synthetic cancellation note", "project": project, "tags": tag,
 	})
 	before := h.getTask(t, uuid)
-	if before.Status != "open" || before.ProjectID != project || len(before.Tags) != 1 || before.Tags[0] != tag || before.Note == "" {
+	if before.Type != "task" || before.Status != "open" || before.ProjectID != project || len(before.Tags) != 1 || before.Tags[0] != tag || before.Note == "" {
 		t.Fatal("created sandbox task was missing required metadata")
 	}
 	posts := h.cloud.stats().CommitPosts
