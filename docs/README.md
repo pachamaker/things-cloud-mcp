@@ -6,7 +6,8 @@ Start with [`../AGENTS.md`](../AGENTS.md) if you are about to change code.
 
 | Document | Purpose |
 |---|---|
-| [`architecture.md`](architecture.md) | Context, containers, code map, runtime flows, domain model, target architecture |
+| [`architecture.md`](architecture.md) | Current capabilities, verified deployment, runtime flows, domain model and target architecture |
+| [`mcp-tools.md`](mcp-tools.md) | Tool parameters, pagination, supported writes and limits |
 | [`protocol/things-cloud.md`](protocol/things-cloud.md) | Things Cloud wire protocol with evidence levels; procedure for adding a write |
 | [`known-issues.md`](known-issues.md) | Defect register (`KI-NN`) with root causes and fix direction |
 | [`roadmap.md`](roadmap.md) | Phased plan with exit criteria |
