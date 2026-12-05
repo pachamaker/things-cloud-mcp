@@ -20,7 +20,7 @@ on:
       mode:
         description: Sandbox suite to run
         type: choice
-        options: [full, rollback, capture-heading, capture-project-area, discover-project-area, move-project-area, heading, read-inbox, compose-smoke, verify-cancellation]
+        options: [full, rollback, capture-heading, capture-project-area, discover-project-area, move-project-area, heading, read-inbox, compose-smoke, verify-cancellation, restore-cancellation-example]
         default: full
       project_area_event:
         description: Optional historical move slot and prior Area event (move:previous)
@@ -138,6 +138,28 @@ jobs:
           if test -f "$RUNNER_TEMP/sandbox-rollback-result.json"; then
             cat "$RUNNER_TEMP/sandbox-rollback-result.json" >> "$GITHUB_STEP_SUMMARY"
           fi
+
+  restore-cancellation-example:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'restore-cancellation-example' }}
+    name: Restore two known cancellation sandbox objects
+    runs-on: ubuntu-latest
+    environment: things-sandbox
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Restore the sandbox example from run 47508680672
+        env:
+          THINGS_SANDBOX_USERNAME: ${{ secrets.THINGS_SANDBOX_USERNAME }}
+          THINGS_SANDBOX_PASSWORD: ${{ secrets.THINGS_SANDBOX_PASSWORD }}
+          THINGS_E2E_REQUIRE_RUN: "1"
+          THINGS_E2E_RESTORE_CANCELLATION_EXAMPLE: "true"
+        run: go test -tags e2e -run '^TestRestoreCancellationExample$' -count=1 -v -timeout 8m ./server
 
   verify-cancellation:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'verify-cancellation' }}
