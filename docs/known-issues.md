@@ -107,7 +107,7 @@ cases has not been verified.
   `413`. Normal MCP tool calls continue to work.
 
 ### KI-42 · Cached signing keys have no hard expiry during issuer outages
-- **Status:** open (P2) · **Evidence:** a fake clock and unavailable issuer showed that
+- **Status:** fixed locally (60 min refresh + 15 min grace, TestKI42HardExpiryAndRecovery) · **Evidence:** a fake clock and unavailable issuer showed that
   `jwksCache.lookup` still accepted an otherwise valid token with keys last fetched
   24 hours earlier (`server/auth.go`). This extends the time a compromised signing
   key can be used during an outage. JWT expiration checks still apply.

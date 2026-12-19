@@ -1069,3 +1069,26 @@ func TestParseSwitch(t *testing.T) {
 		t.Errorf("on: error %v should name the variable", err)
 	}
 }
+
+func TestKI42HardExpiryAndRecovery(t *testing.T) {
+	t.Parallel()
+	is := newTestIssuer(t, newFakeClock())
+	h := newTestGate(t, is, true).protect(reachedHandler())
+	check := func(want int) {
+		t.Helper()
+		res := callGate(t, h, "Bearer "+is.mint(t, mintOpts{}))
+		if res.code != want || res.reached != (want == 200) {
+			t.Fatalf("status %d reached %t, want %d", res.code, res.reached, want)
+		}
+	}
+	check(200)
+	is.setDown(true)
+	is.clock.Advance(jwksMaxAge + 14*time.Minute)
+	check(200)
+	is.clock.Advance(time.Minute)
+	check(503)
+	check(503)
+	is.setDown(false)
+	is.clock.Advance(jwksMinRefresh)
+	check(200)
+}
