@@ -321,6 +321,16 @@ func (c *jwksCache) fetch(ctx context.Context) ([]jose.JSONWebKey, error) {
 	return keys, nil
 }
 
+func sameHTTPSOrigin(a, b *url.URL) bool {
+	port := func(u *url.URL) string {
+		if u.Port() == "" {
+			return "443"
+		}
+		return u.Port()
+	}
+	return a.Scheme == "https" && b.Scheme == "https" && strings.EqualFold(a.Hostname(), b.Hostname()) && port(a) == port(b)
+}
+
 // discoverJWKS reads RFC 8414 metadata, falling back to OpenID Connect
 // discovery, and insists that the document describes the configured issuer.
 func (c *jwksCache) discoverJWKS(ctx context.Context) (string, error) {
@@ -349,7 +359,7 @@ func (c *jwksCache) discoverJWKS(ctx context.Context) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("%s: %w", metadataURL, err)
 		}
-		if !strings.EqualFold(keys.Host, u.Host) || keys.Scheme != u.Scheme {
+		if !sameHTTPSOrigin(keys, u) {
 			return "", errors.New("jwks_uri must use the configured issuer origin")
 		}
 		return meta.JWKSURI, nil

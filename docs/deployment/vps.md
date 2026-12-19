@@ -285,6 +285,12 @@ signing keys using the public issuer URL. If it cannot reach the issuer,
 check DNS, TLS and the VPS firewall. After changing `secrets/things.env`, run
 `docker compose up -d --force-recreate things-mcp` to load the new values.
 
+The MCP endpoint accepts POST bodies up to 1 MiB, including chunked requests.
+The server allows 5 seconds for headers and 30 seconds for the complete request,
+with no global write timeout on streaming responses. Set proxy limits accordingly.
+Host the JWKS on the same HTTPS origin as the issuer. The server refuses redirects
+and returns HTTP 503 after 75 minutes without a successful signing-key refresh.
+
 What the server accepts: a JWT signed with a key from Pocket ID's JWKS (asymmetric
 algorithms only), header `typ` `at+jwt`, `iss` = `OAUTH_ISSUER`, `aud` containing
 `MCP_PUBLIC_URL`, not expired (one minute leeway), `sub` = `OAUTH_ALLOWED_SUBJECT`, and the

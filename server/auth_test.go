@@ -1102,3 +1102,25 @@ func TestKI07DiscoveryRejectsOtherHTTPSOrigin(t *testing.T) {
 		t.Fatal("accepted a different JWKS origin")
 	}
 }
+
+func TestKI07HTTPSOrigins(t *testing.T) {
+	issuer, err := parseHTTPSURL("issuer", "https://Auth.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		uri  string
+		want bool
+	}{
+		{"https://auth.example:443/jwks", true}, {"https://auth.example/jwks", true},
+		{"https://auth.example:8443/jwks", false}, {"https://keys.example/jwks", false},
+	} {
+		keys, err := parseHTTPSURL("keys", test.uri)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if sameHTTPSOrigin(issuer, keys) != test.want {
+			t.Errorf("unexpected origin comparison for %s", test.uri)
+		}
+	}
+}
