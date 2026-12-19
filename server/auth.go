@@ -345,8 +345,12 @@ func (c *jwksCache) discoverJWKS(ctx context.Context) (string, error) {
 		if meta.Issuer != c.issuer {
 			return "", fmt.Errorf("%s describes issuer %q, want %q", metadataURL, meta.Issuer, c.issuer)
 		}
-		if _, err := parseHTTPSURL("jwks_uri", meta.JWKSURI); err != nil {
+		keys, err := parseHTTPSURL("jwks_uri", meta.JWKSURI)
+		if err != nil {
 			return "", fmt.Errorf("%s: %w", metadataURL, err)
+		}
+		if !strings.EqualFold(keys.Host, u.Host) || keys.Scheme != u.Scheme {
+			return "", errors.New("jwks_uri must use the configured issuer origin")
 		}
 		return meta.JWKSURI, nil
 	}

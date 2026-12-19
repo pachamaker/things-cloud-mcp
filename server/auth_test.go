@@ -1092,3 +1092,13 @@ func TestKI42HardExpiryAndRecovery(t *testing.T) {
 	is.clock.Advance(jwksMinRefresh)
 	check(200)
 }
+
+func TestKI07DiscoveryRejectsOtherHTTPSOrigin(t *testing.T) {
+	t.Parallel()
+	is := newTestIssuer(t, newFakeClock())
+	is.configure(func(is *testIssuer) { is.jwksURI = "https://keys.example.invalid/jwks" })
+	v := newTestVerifier(t, is, testOAuthConfig(is))
+	if _, err := v.keys.discoverJWKS(context.Background()); err == nil {
+		t.Fatal("accepted a different JWKS origin")
+	}
+}
