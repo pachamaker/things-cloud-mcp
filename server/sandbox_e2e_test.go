@@ -314,9 +314,6 @@ func TestSandboxE2E(t *testing.T) {
 		if got := h.cloud.stats().Conflicts - before; got < 1 {
 			t.Fatal("Things Cloud accepted a commit with a stale ancestor-index; 409 conflict refusal was not exercised")
 		}
-		if _, err := mirror.SyncNow(); err != nil {
-			t.Fatal("conflict refresh failed")
-		}
 		if got := h.getTask(t, k); got.Title != observerTitle || got.Note != "" {
 			t.Errorf("after conflict refusal: title from the second client %t, note from the server %t", got.Title == observerTitle, got.Note == "")
 		}

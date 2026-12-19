@@ -264,3 +264,10 @@ func isHistoryNotFound(err error) bool {
 	var httpErr *things.HTTPError
 	return errors.As(err, &httpErr) && httpErr.StatusCode == http.StatusNotFound
 }
+
+// Keep rate-limit backoff intact while requiring the next read to sync.
+func (g *syncGate) invalidateReadWindow() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.lastStart = time.Time{}
+}

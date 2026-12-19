@@ -264,3 +264,19 @@ func TestSyncGate_OtherHTTPErrorsDoNotPause(t *testing.T) {
 		t.Errorf("inner Sync calls = %d, want 2", inner.calls)
 	}
 }
+
+func TestKI40InvalidateFreshReadAfterConflict(t *testing.T) {
+	t.Parallel()
+	clock := newFakeClock()
+	inner := &fakeSyncer{}
+	gate := newSyncGate(inner, clock.Now)
+	for i, want := range []int{1, 1, 2, 2} {
+		if i == 2 {
+			gate.invalidateReadWindow()
+		}
+		if _, err := gate.Sync(); err != nil || inner.calls != want {
+			t.Fatalf("calls=%d want %d err=%v", inner.calls, want, err)
+		}
+
+	}
+}

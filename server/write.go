@@ -528,6 +528,16 @@ func useHistory(c *thingscloud.Client, key string) error {
 
 // KI-40: never advance the ancestor past the state used for validation.
 func historyWrite(identity mirrorIdentity, env writeEnvelope) error {
+	err := commitAtSnapshot(identity, env)
+	// A conflict or lost response invalidates the pre-write freshness window.
+	// Release historyMu first: mirror rebuilds acquire these locks in reverse.
+	if err != nil && mirror != nil {
+		mirror.invalidateReadWindow()
+	}
+	return err
+}
+
+func commitAtSnapshot(identity mirrorIdentity, env writeEnvelope) error {
 	historyMu.Lock()
 	defer historyMu.Unlock()
 	if history.ID != identity.key {
