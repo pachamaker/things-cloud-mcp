@@ -984,11 +984,11 @@ func newMCPHandler(writes bool) http.Handler {
 	// --- Search tools ---
 
 	addRead(mcp.NewTool("things_search_tasks",
-		mcp.WithDescription("Search for tasks by title or note content (case-insensitive substring match)"),
+		mcp.WithDescription("Search titles and notes by case-insensitive substring. On search_budget_exceeded, narrow scope or use filtered lists."),
 		mcp.WithReadOnlyHintAnnotation(true),
 		mcp.WithString("query",
 			mcp.Required(),
-			mcp.Description("Text to search for in task titles and notes"),
+			mcp.Description("Text to search for in task titles and notes, up to 4096 UTF-8 bytes"),
 		),
 	), mcpSearchTasks)
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -66,11 +67,26 @@ func validateReadRevision(s readRevisionState, q readQuery, p pageOptions) (stri
 // withRead excludes sync and asynchronous rebuild startup/completion while all
 // parent/heading queries run. Rebuild's unavailable flag is set before it releases mu.
 func (g *syncGate) withRead(fn func(readModel, readRevisionState) error) error {
-	if _, err := g.Sync(); err != nil {
+	return g.withReadContext(context.Background(), fn)
+}
+
+func (g *syncGate) withReadContext(ctx context.Context, fn func(readModel, readRevisionState) error) error {
+	arrived := g.now()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case g.mu <- struct{}{}:
+	}
+	defer g.mu.Unlock()
+	if err := ctx.Err(); err != nil {
 		return err
 	}
-	g.mu.Lock()
-	defer g.mu.Unlock()
+	if _, err := g.syncLocked(arrived, g.window, historyCheckInterval); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if err := g.mirrorUnavailable(g.now()); err != nil {
 		return err
 	}

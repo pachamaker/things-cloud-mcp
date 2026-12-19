@@ -23,6 +23,13 @@ Continue only as needed with `next_offset` and the returned `revision`. On
 `stale_page`, restart at offset zero and replace previous pages. Notes are omitted
 from list/search cards and represented by `has_note`.
 
+At most four collection calls may run or wait for sync at once. Retry
+`read_busy` after outstanding reads finish. Search accepts up to 4,096 UTF-8
+bytes of query text. If the selected scope exceeds 20,000 eligible tasks or
+16 MiB of titles and notes, `search_budget_exceeded` returns no partial results.
+Narrow the scope or use a project or area list. Reducing the page size does
+not reduce the work required for an exact match count.
+
 Use `things_get_task` for normal full detail and `things_get_task_text` to retrieve
 an oversized title/note in chunks. Search supports `scope=open|completed|all`.
 This is a breaking contract change after v3.0.0, including rejection of `limit=0`.

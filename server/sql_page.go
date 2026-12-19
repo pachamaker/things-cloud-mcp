@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -21,7 +23,20 @@ const hiddenTasks = `WITH RECURSIVE hidden(uuid) AS (
  UNION SELECT t.uuid FROM tasks t JOIN hidden h ON t.heading_uuid=h.uuid WHERE t.deleted=0
 ) `
 
-func taskWindow(ctx context.Context, db *sql.DB, r readModel, q readQuery, today civil.Date, p pageOptions) ([]*things.Task, []*things.Task, int, error) {
+const (
+	maxSearchRows  = 20_000
+	maxSearchBytes = 16 << 20
+	maxQueryBytes  = 4096
+)
+
+var errSearchBudget = errors.New("search exceeds 20000 candidates or 16 MiB of text; narrow scope or use a filtered list")
+
+type pageDB interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+func taskWindow(ctx context.Context, db pageDB, q readQuery, today civil.Date, p pageOptions) ([]taskSummaryOutput, []*things.Task, int, error) {
 	var headings []*things.Task
 	var args []any
 	var err error
@@ -100,6 +115,17 @@ func taskWindow(ctx context.Context, db *sql.DB, r readModel, q readQuery, today
 	if search {
 		// SQLite lower() is ASCII-only. Stream the searchable columns to preserve
 		// Go's Unicode matching without materializing task details or tags.
+		// Check byte lengths in SQLite before transferring even one large note.
+		// The gate pins this exact selection until both reads are complete.
+		var count, size int64
+		budget := hiddenTasks + `SELECT count(*),coalesce(sum(n),0) FROM (
+			SELECT coalesce(octet_length(t.title),0)+coalesce(octet_length(t.note),0) AS n` + from + " LIMIT ?)"
+		if err := db.QueryRowContext(ctx, budget, append(args, maxSearchRows+1)...).Scan(&count, &size); err != nil {
+			return nil, nil, 0, err
+		}
+		if count > maxSearchRows || size > maxSearchBytes {
+			return nil, nil, 0, errSearchBudget
+		}
 		fields += ",t.title,COALESCE(t.note,'')"
 	} else {
 		if err = db.QueryRowContext(ctx, hiddenTasks+"SELECT count(*)"+from, args...).Scan(&total); err != nil {
@@ -115,6 +141,9 @@ func taskWindow(ctx context.Context, db *sql.DB, r readModel, q readQuery, today
 	defer rows.Close()
 	ids := make([]string, 0, p.Limit)
 	for rows.Next() {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, 0, err
+		}
 		var id string
 		if search {
 			var title, note string
@@ -137,21 +166,92 @@ func taskWindow(ctx context.Context, db *sql.DB, r readModel, q readQuery, today
 	if err = rows.Err(); err != nil {
 		return nil, nil, 0, err
 	}
-	tasks := make([]*things.Task, 0, len(ids))
-	for _, id := range ids {
-		if err = ctx.Err(); err != nil {
-			return nil, nil, 0, err
-		}
-		item, e := r.Task(id)
-		if e != nil {
-			return nil, nil, 0, e
-		}
-		if item == nil {
-			return nil, nil, 0, fmt.Errorf("selected task missing from mirror")
-		}
-		tasks = append(tasks, item)
+	out, err := pageSummaries(ctx, db, ids, headings, q.Tool, today)
+	return out, headings, total, err
+}
+
+// Read only summary fields in page order. JSON array keys preserve the SQL
+// selection order. A separate batch for tags avoids repeating long titles.
+func pageSummaries(ctx context.Context, db pageDB, ids []string, headings []*things.Task, tool string, today civil.Date) ([]taskSummaryOutput, error) {
+	if len(ids) == 0 {
+		return []taskSummaryOutput{}, nil
 	}
-	return tasks, headings, total, nil
+	keys, err := json.Marshal(ids)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.QueryContext(ctx, `SELECT t.uuid,t.type,coalesce(substr(CAST(t.title AS BLOB),1,?), ''),t.status,t.schedule,t."index",
+		t.start_bucket,t.scheduled_date,t.deadline_date,t.completion_date,t.deadline_suppression_date,
+		coalesce(t.area_uuid,''),coalesce(t.project_uuid,''),coalesce(t.heading_uuid,''),coalesce(t.recurrence_ids,''),
+		coalesce(octet_length(t.note),0)>0
+		FROM json_each(?) j CROSS JOIN tasks t ON t.uuid=j.value ORDER BY j.key`, maxReadBytes+1, string(keys))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	tasks := make([]*things.Task, 0, len(ids))
+	hasNote := make([]bool, len(ids))
+	for rows.Next() {
+		t := new(things.Task)
+		var start, deadline, completed, suppressed sql.NullInt64
+		var area, project, heading, recurrence string
+		if err := rows.Scan(&t.UUID, &t.Type, &t.Title, &t.Status, &t.Schedule, &t.Index, &t.StartBucket, &start, &deadline, &completed, &suppressed, &area, &project, &heading, &recurrence, &hasNote[len(tasks)]); err != nil {
+			return nil, err
+		}
+		t.ScheduledDate, t.DeadlineDate = pageTime(start), pageTime(deadline)
+		t.CompletionDate, t.DeadlineSuppressionDate = pageTime(completed), pageTime(suppressed)
+		if area != "" {
+			t.AreaIDs = []string{area}
+		}
+		if project != "" {
+			t.ParentTaskIDs = []string{project}
+		}
+		if heading != "" {
+			t.ActionGroupIDs = []string{heading}
+		}
+		if recurrence != "" {
+			if err := json.Unmarshal([]byte(recurrence), &t.RecurrenceIDs); err != nil {
+				return nil, err
+			}
+		}
+		tasks = append(tasks, clearSentinels(t))
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(tasks) != len(ids) {
+		return nil, errors.New("selected task missing from mirror")
+	}
+	tags, err := db.QueryContext(ctx, `SELECT j.key,tt.tag_uuid FROM json_each(?) j
+		CROSS JOIN task_tags tt ON tt.task_uuid=j.value ORDER BY j.key,tt.tag_uuid`, string(keys))
+	if err != nil {
+		return nil, err
+	}
+	defer tags.Close()
+	for tags.Next() {
+		var index int
+		var tag string
+		if err := tags.Scan(&index, &tag); err != nil {
+			return nil, err
+		}
+		tasks[index].TagIDs = append(tasks[index].TagIDs, tag)
+	}
+	if err := tags.Err(); err != nil {
+		return nil, err
+	}
+	out := summarizeTasks(tasks, headings, tool, today)
+	for i := range out {
+		out[i].HasNote = hasNote[i]
+	}
+	return out, nil
+}
+
+func pageTime(v sql.NullInt64) *time.Time {
+	if !v.Valid {
+		return nil
+	}
+	t := time.Unix(v.Int64, 0).UTC()
+	return &t
 }
 
 func openPageDB(path string) (*sql.DB, error) {
@@ -218,7 +318,7 @@ func catalogWindow(ctx context.Context, db *sql.DB, q readQuery, p pageOptions) 
 // Project pages include every visible heading, even when the task page is
 // empty. Once the raw metadata exceeds the envelope budget the encoder will
 // reject the whole page, so there is no need to read more rows or full titles.
-func projectMetadata(ctx context.Context, db *sql.DB, project string) ([]*things.Task, error) {
+func projectMetadata(ctx context.Context, db pageDB, project string) ([]*things.Task, error) {
 	rows, err := db.QueryContext(ctx, hiddenTasks+`SELECT uuid,substr(title,1,?) FROM tasks
  WHERE deleted=0 AND type=2 AND project_uuid=? AND uuid NOT IN (SELECT uuid FROM hidden)
  ORDER BY "index",uuid`, maxReadBytes+1, project)

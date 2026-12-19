@@ -37,6 +37,9 @@ func requiredReadString(req mcp.CallToolRequest, key string) (string, error) {
 
 func readFailure(err error) *mcp.CallToolResult {
 	code := "read_failed"
+	if errors.Is(err, errSearchBudget) {
+		code = "search_budget_exceeded"
+	}
 	if errors.Is(err, errStalePage) {
 		code = "stale_page"
 	}
@@ -125,6 +128,9 @@ func collectionQuery(tool string, req mcp.CallToolRequest) (readQuery, error) {
 		if err != nil {
 			return q, err
 		}
+		if len(query) > maxQueryBytes {
+			return q, fmt.Errorf("query exceeds %d bytes", maxQueryBytes)
+		}
 		q.Filters["query"] = strings.ToLower(query)
 		q.Filters["scope"] = "open"
 		q.Order = "uuid"
@@ -167,7 +173,16 @@ func collectionQuery(tool string, req mcp.CallToolRequest) (readQuery, error) {
 	return q, nil
 }
 
+// Limit both active collections and callers waiting at the shared sync gate.
+var collectionSlots = make(chan struct{}, 4)
+
 func mcpReadCollection(ctx context.Context, tool string, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	select {
+	case collectionSlots <- struct{}{}:
+		defer func() { <-collectionSlots }()
+	default:
+		return readError("read_busy", "too many concurrent collection reads; retry later"), nil
+	}
 	opts, err := parsePageOptions(req)
 	if err != nil {
 		return readError("invalid_arguments", err.Error()), nil
@@ -180,7 +195,7 @@ func mcpReadCollection(ctx context.Context, tool string, req mcp.CallToolRequest
 		return readFailure(err), nil
 	}
 	var render func() *mcp.CallToolResult
-	err = mirror.withRead(func(r readModel, s readRevisionState) error {
+	err = mirror.withReadContext(ctx, func(r readModel, s readRevisionState) error {
 		if e := ctx.Err(); e != nil {
 			return e
 		}
@@ -254,7 +269,8 @@ func mcpReadCollection(ctx context.Context, tool string, req mcp.CallToolRequest
 			}
 			render = func() *mcp.CallToolResult { return encodeCollectionPage(out, opts, rev, s.Today, s.Timezone) }
 		default:
-			var tasks, headings []*things.Task
+			var headings []*things.Task
+			var out []taskSummaryOutput
 			var total int
 			if sqliteMirror {
 				db, err := openPageDB(mirrorDB.path)
@@ -262,23 +278,23 @@ func mcpReadCollection(ctx context.Context, tool string, req mcp.CallToolRequest
 					return err
 				}
 				defer db.Close()
-				tasks, headings, total, e = taskWindow(queryCtx, db, r, q, s.Today, opts)
+				out, headings, total, e = taskWindow(queryCtx, db, q, s.Today, opts)
 			} else {
+				var tasks []*things.Task
 				tasks, headings, e = readTaskSelection(r, q, s.Today)
 				total = len(tasks)
-				tasks = pageSlice(tasks, opts)
+				if e == nil && tool == "things_list_project_tasks" {
+					headings, e = r.withoutInheritedTrash(headings)
+				}
+				if e == nil {
+					out = summarizeTasks(pageSlice(tasks, opts), headings, tool, s.Today)
+				}
 			}
 			if e != nil {
 				return e
 			}
 			var headingPages [][]areaOutput
 			if tool == "things_list_project_tasks" {
-				if !sqliteMirror {
-					headings, e = r.withoutInheritedTrash(headings)
-				}
-				if e != nil {
-					return e
-				}
 				metadata := make([]areaOutput, 0, len(headings))
 				for _, heading := range headings {
 					metadata = append(metadata, areaOutput{UUID: heading.UUID, Title: heading.Title})
@@ -286,7 +302,6 @@ func mcpReadCollection(ctx context.Context, tool string, req mcp.CallToolRequest
 				headingPages = [][]areaOutput{metadata}
 			}
 			render = func() *mcp.CallToolResult {
-				out := summarizeTasks(tasks, headings, tool, s.Today)
 				for i := range out {
 					if err := ctx.Err(); err != nil {
 						return readFailure(err)
