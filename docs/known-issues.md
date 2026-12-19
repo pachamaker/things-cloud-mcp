@@ -877,7 +877,7 @@ cases has not been verified.
   deletion and guarded root project moves use verified write fields. Candidate
   reorder, rename, heading transfer and guarded heading-create encoders run
   only under fake-cloud tests. A captured native create includes `rr: null`.
-  Guarded creation omits `rr` per repository rules and still needs verified
+  Guarded creation uses a separate ledger format without `rr` and still needs verified
   evidence for that shape. No native capture establishes the other candidate
   write shapes.
 

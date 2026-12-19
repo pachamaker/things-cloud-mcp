@@ -204,7 +204,7 @@ func TestGuardedProjectMoveReturnsCompactReadBackForLongNote(t *testing.T) {
 	cloud.acceptCommits = true
 	project, task := generateUUID(), generateUUID()
 	note := strings.Repeat("large note content ", maxReadBytes/8)
-	taskCreate, err := json.Marshal(writeEnvelope{task, 0, "Task6", map[string]any{
+	taskCreate, err := json.Marshal(map[string]any{"t": 0, "e": "Task6", "p": map[string]any{
 		"tt": "Task", "tp": 0, "st": 1, "nt": textNote(note),
 	}})
 	if err != nil {

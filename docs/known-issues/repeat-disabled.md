@@ -7,7 +7,9 @@ Register entry: **KI-01** in `docs/known-issues.md`; decision: ADR-0004.
 writes `rr: null` onto an item that may be a repeating template or instance, which is itself a
 recurrence write. `repeat` is no longer part of the MCP tool schemas; the handlers still read it
 so that a stray value is rejected instead of silently ignored. The guard is `rejectRepeat`
-(`server/write.go`), called first in `createTask()` and `editTask()`; no write path sets `rr`.
+(`server/write.go`), called first in `createTask()` and `editTask()`; only new ordinary
+to-dos, projects and headings carry the explicit `rr: null` default (protocol §5.3).
+No update may include `rr`.
 
 ## Why
 

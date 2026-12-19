@@ -49,11 +49,72 @@ type writeEnvelope struct {
 func (w writeEnvelope) UUID() string { return w.id }
 
 func (w writeEnvelope) MarshalJSON() ([]byte, error) {
-	return json.Marshal(struct {
+	raw, err := json.Marshal(struct {
 		T int    `json:"t"`
 		E string `json:"e"`
 		P any    `json:"p"`
 	}{w.action, w.kind, w.payload})
+	if err != nil {
+		return nil, err
+	}
+	// The SDK passes Task6 through. Check the actual JSON, including map
+	// updates, before the SDK can submit it. Null clears a rule on modify.
+	var wire struct {
+		P map[string]json.RawMessage `json:"p"`
+	}
+	if err := json.Unmarshal(raw, &wire); err != nil {
+		return nil, err
+	}
+	p := wire.P
+	create, typed := w.payload.(ordinaryCreate)
+	if typed {
+		if w.action != 0 || w.kind != "Task6" || create.id != w.id || !isBase58UUID(w.id) ||
+			create.Rr != nil || len(p) != 34 || string(p["rr"]) != "null" || !ordinaryCreateMarkers(p) {
+			return nil, errors.New("refusing unsafe task create")
+		}
+	} else if triageCandidateWrites && w.action == 0 && w.kind == "Task6" && string(p["tp"]) == "2" && p["rr"] == nil {
+		// The offline guarded-heading experiment omits rr from its wire data.
+		if len(p) != 33 || !ordinaryCreateMarkers(p) {
+			return nil, errors.New("refusing unsafe candidate heading")
+		}
+	} else {
+		if w.action == 0 && (w.kind == "Task6" || w.kind == "Task7") {
+			return nil, errors.New("refusing unverified task create")
+		}
+		for _, key := range []string{"rr", "rt", "rp", "icsd", "acrd", "icc", "lt"} {
+			// Checklist items have their own lt default, independent of Task6.
+			if key == "lt" && w.kind == "ChecklistItem3" && w.action == 0 && string(p[key]) == "false" {
+				continue
+			}
+			if _, ok := p[key]; ok {
+				return nil, fmt.Errorf("refusing recurrence field %s", key)
+			}
+		}
+	}
+	return raw, nil
+}
+
+// Bind the create exception to the generated ID. A caller-supplied ID,
+// sparse patch or stored request must never inherit it.
+type ordinaryCreate struct {
+	taskCreatePayload
+	id string
+}
+
+func newOrdinaryCreate(p taskCreatePayload) writeEnvelope {
+	id := generateUUID()
+	return writeEnvelope{id: id, action: 0, kind: "Task6", payload: ordinaryCreate{p, id}}
+}
+
+func ordinaryCreateMarkers(p map[string]json.RawMessage) bool {
+	switch string(p["tp"]) {
+	case "0", "1", "2":
+	default:
+		return false
+	}
+	return string(p["rp"]) == "null" &&
+		string(p["rt"]) == "[]" && string(p["icsd"]) == "null" && string(p["acrd"]) == "null" &&
+		string(p["icc"]) == "0" && string(p["lt"]) == "false"
 }
 
 type taskCreatePayload struct {
@@ -633,7 +694,6 @@ func createTask(req CreateTaskRequest) (string, error) {
 		return "", err
 	}
 
-	taskUUID := generateUUID()
 	now := nowTs()
 
 	today := ownerToday()
@@ -693,12 +753,12 @@ func createTask(req CreateTaskRequest) (string, error) {
 		Sb: 0, Rr: nil, Xx: defaultExtension(),
 	}
 
-	env := writeEnvelope{id: taskUUID, action: 0, kind: "Task6", payload: payload}
+	env := newOrdinaryCreate(payload)
 	if err := historyWrite(identity, env); err != nil {
 		return "", err
 	}
 	syncAfterWrite()
-	return taskUUID, nil
+	return env.id, nil
 }
 
 func completeTask(uuid string) error {
@@ -1124,7 +1184,7 @@ func headingCreateEnvelope(title, projectUUID string) writeEnvelope {
 		Sb: 0, Rr: nil, Xx: defaultExtension(),
 	}
 
-	return writeEnvelope{id: generateUUID(), action: 0, kind: "Task6", payload: payload}
+	return newOrdinaryCreate(payload)
 }
 
 func createProject(title, note, when, deadline, areaUUID string) (string, error) {
@@ -1135,7 +1195,6 @@ func createProject(title, note, when, deadline, areaUUID string) (string, error)
 	if err != nil {
 		return "", err
 	}
-	projectUUID := generateUUID()
 	now := nowTs()
 	today := ownerToday()
 
@@ -1185,12 +1244,12 @@ func createProject(title, note, when, deadline, areaUUID string) (string, error)
 		Sb: 0, Rr: nil, Xx: defaultExtension(),
 	}
 
-	env := writeEnvelope{id: projectUUID, action: 0, kind: "Task6", payload: payload}
+	env := newOrdinaryCreate(payload)
 	if err := historyWrite(identity, env); err != nil {
 		return "", err
 	}
 	syncAfterWrite()
-	return projectUUID, nil
+	return env.id, nil
 }
 
 // ---------------------------------------------------------------------------

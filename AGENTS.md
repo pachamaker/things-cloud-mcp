@@ -33,9 +33,12 @@ feature unimplemented.
    `docs/protocol/things-cloud.md` or you add a capture fixture from the official
    client following §8 of that document. Things Cloud accepts anything; the Things
    apps crash on bad data, sometimes irreversibly.
-3. **Recurrence writes are forbidden.** Do not send `rr` (not even `null`), do not
-   modify repeating templates or instances, do not re-enable the `repeat` parameter.
-   Incident 2026-08-18 (KI-01, ADR-0004).
+3. **Recurrence writes are forbidden.** Only a full, typed ordinary Task6 create
+   (`t=0`, `tp=0/1/2` for a to-do, project or heading) with a fresh server-generated
+   UUID may carry `rr: null`. Require `rp: null`, `rt: []`, `icsd: null`, `acrd: null`,
+   `icc: 0` and `lt: false` together. Reject any other `rr`, including null on
+   updates and ledger replays. Never modify repeating templates or instances or
+   re-enable `repeat`. Incident 2026-08-18 (KI-01, ADR-0004).
 4. **IDs must be safe Base58.** Never emit an identifier whose natural encoding drops a
    leading zero byte (KI-26): generate IDs only with `generateUUID` (`server/write.go`),
    never with the SDK's `NewUUID`. Never write `Task7` items until a validated encoder
@@ -271,7 +274,7 @@ Details and target architecture: `docs/architecture.md`.
 | Deadline | `dd`; suppressed overdue: `dds` | year 4001 = "never" (KI-04) |
 | Project / subtask parent | `pr` | heading membership in `agr` (KI-13) |
 | Area / Tags | `ar` / `tg` | arrays of UUIDs |
-| Recurrence | `rr` on hidden template, `rt` on instances | read-only, ⛔ write |
+| Recurrence | `rr` on hidden template, `rt` on instances | read-only, ordinary create defaults only (§2 rule 3) |
 | IDs | 21–22 char Base58 (generated: 22) | non-canonical IDs crash Things (KI-26) |
 
 Verified placement writes: Inbox `st0,sr∅,tir∅` · Today `st1,sr=today,tir=today` ·

@@ -34,7 +34,14 @@ No fixture → no encoder → the tool rejects the request with
 ### 2. Recurrence is disabled
 `repeat` is removed from tool schemas until the allowlist has a
 verified "create repeating to-do" encoder **and** the server stores `rr`/`rt`. Edits
-never touch templates. Re-enabling requires a new ADR.
+never touch templates or instances. Re-enabling requires a new ADR.
+
+Owner clarification (2026-12-19). Preserve explicit `rr: null` only in a full
+ordinary Task6 create with a fresh server-generated ID and all neutral markers
+([protocol §5.3](../protocol/things-cloud.md#53-recurrence-rr-)). The pinned SDK
+checks for explicit recurrence markers before later Task7 updates, while null
+on a modify clears an existing rule. Validate serialized writes before submission.
+Stored triage requests have no exception, including during replay.
 
 ### 3. Preconditions against the mirror
 Before encoding, every command:
