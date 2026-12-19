@@ -27,24 +27,21 @@ type mirrorLookup interface {
 	ChecklistItems(taskUUID string) ([]*things.CheckListItem, error)
 }
 
-// writeMirror syncs and returns the mirror the preconditions check, so a
-// write is judged against the account as it is now, not as of the last read.
-// Tests replace it.
-var writeMirror = func() (mirrorLookup, error) {
-	if err := syncForWrite(); err != nil {
-		return nil, fmt.Errorf("sync before write failed: %w", err)
+// Keep the preconditions and their ancestor in one sync-gate snapshot (KI-40).
+var writeMirror = func(check func(mirrorLookup) error) (mirrorIdentity, error) {
+	var id mirrorIdentity
+	if _, err := mirror.SyncNowForWrite(); err != nil {
+		return id, fmt.Errorf("sync before write failed: %w", err)
 	}
-	return mirrorState(), nil
-}
-
-// precheck runs one write's preconditions against a fresh mirror before any
-// byte is sent (ADR-0004 §3).
-func precheck(check func(mirrorLookup) error) error {
-	m, err := writeMirror()
-	if err != nil {
-		return err
-	}
-	return check(m)
+	err := mirror.withRead(func(r readModel, s readRevisionState) error {
+		m, ok := r.mirror.(mirrorLookup)
+		if !ok {
+			return fmt.Errorf("write mirror unavailable")
+		}
+		id = s.Identity
+		return check(m)
+	})
+	return id, err
 }
 
 func taskTypeName(t things.TaskType) string {

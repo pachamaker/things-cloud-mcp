@@ -19,7 +19,7 @@ import (
 	"github.com/pachamaker/things-cloud-mcp/domain/civil"
 )
 
-// historyMu serializes all write operations (history.Sync + history.Write)
+// historyMu serializes all write operations against the checked ancestor
 // to prevent concurrent LatestServerIndex races.
 var historyMu gosync.Mutex
 
@@ -526,30 +526,21 @@ func useHistory(c *thingscloud.Client, key string) error {
 	return nil
 }
 
-// historyWrite syncs the history to get the latest ancestor index, then writes.
-// If the write still fails with 409 (race with Things app), it retries once.
-func historyWrite(env writeEnvelope) error {
+// KI-40: never advance the ancestor past the state used for validation.
+func historyWrite(identity mirrorIdentity, env writeEnvelope) error {
 	historyMu.Lock()
 	defer historyMu.Unlock()
-
-	log.Printf("[WRITE] uuid=%s action=%d kind=%s", env.id, env.action, env.kind)
-	if err := history.Sync(); err != nil {
-		return fmt.Errorf("history sync failed: %w", redactRequestURL(err))
+	if history.ID != identity.key {
+		return fmt.Errorf("write conflict: account history changed; reread before retrying")
 	}
-	err := history.Write(env)
+	writer := *history
+	err := writer.WriteAtAncestor(identity.cursor, env)
 	if isConflictError(err) {
-		log.Printf("[WRITE] 409 conflict, retrying...")
-		if err2 := history.Sync(); err2 != nil {
-			return fmt.Errorf("history re-sync failed: %w", redactRequestURL(err2))
-		}
-		err = history.Write(env)
+		return fmt.Errorf("write conflict: reread the target and references before retrying")
 	}
 	if err != nil {
-		err = redactRequestURL(err)
-		log.Printf("[WRITE] FAILED: %v", err)
-		return fmt.Errorf("write failed: %w", err)
+		return fmt.Errorf("write outcome unknown; reread before retrying: %w", redactRequestURL(err))
 	}
-	log.Printf("[WRITE] OK — new server index: %d", history.LatestServerIndex)
 	return nil
 }
 
@@ -617,14 +608,15 @@ func createTask(req CreateTaskRequest) (string, error) {
 		return "", err
 	}
 	var headingProject string
-	if err := precheck(func(m mirrorLookup) error {
+	identity, err := writeMirror(func(m mirrorLookup) error {
 		if err := checkRefs(m, taskRefs{Project: req.Project, ParentTask: req.ParentTask, Tags: tg}); err != nil {
 			return err
 		}
 		var err error
 		headingProject, err = resolveHeadingProject(m, req.Heading, req.Project, req.ParentTask, "")
 		return err
-	}); err != nil {
+	})
+	if err != nil {
 		return "", err
 	}
 
@@ -689,7 +681,7 @@ func createTask(req CreateTaskRequest) (string, error) {
 	}
 
 	env := writeEnvelope{id: taskUUID, action: 0, kind: "Task6", payload: payload}
-	if err := historyWrite(env); err != nil {
+	if err := historyWrite(identity, env); err != nil {
 		return "", err
 	}
 	syncAfterWrite()
@@ -700,13 +692,14 @@ func completeTask(uuid string) error {
 	if err := validateUUID("uuid", uuid); err != nil {
 		return err
 	}
-	if err := precheck(func(m mirrorLookup) error { return checkComplete(m, uuid) }); err != nil {
+	identity, err := writeMirror(func(m mirrorLookup) error { return checkComplete(m, uuid) })
+	if err != nil {
 		return err
 	}
 	ts := nowTs()
 	u := newTaskUpdate().status(3).stopDate(ts)
 	env := writeEnvelope{id: uuid, action: 1, kind: "Task6", payload: u.build()}
-	if err := historyWrite(env); err != nil {
+	if err := historyWrite(identity, env); err != nil {
 		return err
 	}
 	syncAfterWrite()
@@ -718,13 +711,14 @@ func trashTask(uuid string) error {
 		return err
 	}
 	var heading bool
-	if err := precheck(func(m mirrorLookup) error {
+	identity, err := writeMirror(func(m mirrorLookup) error {
 		task, err := trashTarget(m, uuid)
 		if err == nil {
 			heading = task.Type == thingscloud.TaskTypeHeading
 		}
 		return err
-	}); err != nil {
+	})
+	if err != nil {
 		return err
 	}
 	u := newTaskUpdate().trash(true)
@@ -732,7 +726,7 @@ func trashTask(uuid string) error {
 	if heading {
 		return trashEmptyHeading(env)
 	}
-	if err := historyWrite(env); err != nil {
+	if err := historyWrite(identity, env); err != nil {
 		return err
 	}
 	syncAfterWrite()
@@ -828,7 +822,7 @@ func editTask(req EditTaskRequest) error {
 	}
 	var headingProject string
 	var wasInInbox, hadHeading bool
-	if err := precheck(func(m mirrorLookup) error {
+	identity, err := writeMirror(func(m mirrorLookup) error {
 		task, err := requireActiveToDo(m, req.UUID)
 		if err != nil {
 			return err
@@ -840,7 +834,8 @@ func editTask(req EditTaskRequest) error {
 		}
 		headingProject, err = resolveHeadingProject(m, req.Heading, req.Project, req.ParentTask, req.Area)
 		return err
-	}); err != nil {
+	})
+	if err != nil {
 		return err
 	}
 
@@ -897,7 +892,7 @@ func editTask(req EditTaskRequest) error {
 		u.area(req.Area)
 	}
 	env := writeEnvelope{id: req.UUID, action: 1, kind: "Task6", payload: u.build()}
-	if err := historyWrite(env); err != nil {
+	if err := historyWrite(identity, env); err != nil {
 		return err
 	}
 	syncAfterWrite()
@@ -908,16 +903,17 @@ func moveTaskToToday(uuid string) error {
 	if err := validateUUID("uuid", uuid); err != nil {
 		return err
 	}
-	if err := precheck(func(m mirrorLookup) error {
+	identity, err := writeMirror(func(m mirrorLookup) error {
 		_, err := requireActiveToDo(m, uuid)
 		return err
-	}); err != nil {
+	})
+	if err != nil {
 		return err
 	}
 	today := ownerToday().Wire()
 	u := newTaskUpdate().schedule(1, today, today)
 	env := writeEnvelope{id: uuid, action: 1, kind: "Task6", payload: u.build()}
-	if err := historyWrite(env); err != nil {
+	if err := historyWrite(identity, env); err != nil {
 		return err
 	}
 	syncAfterWrite()
@@ -928,15 +924,16 @@ func moveTaskToAnytime(uuid string) error {
 	if err := validateUUID("uuid", uuid); err != nil {
 		return err
 	}
-	if err := precheck(func(m mirrorLookup) error {
+	identity, err := writeMirror(func(m mirrorLookup) error {
 		_, err := requireActiveToDo(m, uuid)
 		return err
-	}); err != nil {
+	})
+	if err != nil {
 		return err
 	}
 	u := newTaskUpdate().schedule(1, nil, nil)
 	env := writeEnvelope{id: uuid, action: 1, kind: "Task6", payload: u.build()}
-	if err := historyWrite(env); err != nil {
+	if err := historyWrite(identity, env); err != nil {
 		return err
 	}
 	syncAfterWrite()
@@ -947,15 +944,16 @@ func moveTaskToSomeday(uuid string) error {
 	if err := validateUUID("uuid", uuid); err != nil {
 		return err
 	}
-	if err := precheck(func(m mirrorLookup) error {
+	identity, err := writeMirror(func(m mirrorLookup) error {
 		_, err := requireActiveToDo(m, uuid)
 		return err
-	}); err != nil {
+	})
+	if err != nil {
 		return err
 	}
 	u := newTaskUpdate().schedule(2, nil, nil)
 	env := writeEnvelope{id: uuid, action: 1, kind: "Task6", payload: u.build()}
-	if err := historyWrite(env); err != nil {
+	if err := historyWrite(identity, env); err != nil {
 		return err
 	}
 	syncAfterWrite()
@@ -966,15 +964,16 @@ func moveTaskToInbox(uuid string) error {
 	if err := validateUUID("uuid", uuid); err != nil {
 		return err
 	}
-	if err := precheck(func(m mirrorLookup) error {
+	identity, err := writeMirror(func(m mirrorLookup) error {
 		_, err := requireActiveToDo(m, uuid)
 		return err
-	}); err != nil {
+	})
+	if err != nil {
 		return err
 	}
 	u := newTaskUpdate().schedule(0, nil, nil)
 	env := writeEnvelope{id: uuid, action: 1, kind: "Task6", payload: u.build()}
-	if err := historyWrite(env); err != nil {
+	if err := historyWrite(identity, env); err != nil {
 		return err
 	}
 	syncAfterWrite()
@@ -985,13 +984,14 @@ func uncompleteTask(uuid string) error {
 	if err := validateUUID("uuid", uuid); err != nil {
 		return err
 	}
-	if err := precheck(func(m mirrorLookup) error { return checkUncomplete(m, uuid) }); err != nil {
+	identity, err := writeMirror(func(m mirrorLookup) error { return checkUncomplete(m, uuid) })
+	if err != nil {
 		return err
 	}
 	u := newTaskUpdate().status(0)
 	u.fields["sp"] = nil
 	env := writeEnvelope{id: uuid, action: 1, kind: "Task6", payload: u.build()}
-	if err := historyWrite(env); err != nil {
+	if err := historyWrite(identity, env); err != nil {
 		return err
 	}
 	syncAfterWrite()
@@ -1002,12 +1002,13 @@ func untrashTask(uuid string) error {
 	if err := validateUUID("uuid", uuid); err != nil {
 		return err
 	}
-	if err := precheck(func(m mirrorLookup) error { return checkUntrash(m, uuid) }); err != nil {
+	identity, err := writeMirror(func(m mirrorLookup) error { return checkUntrash(m, uuid) })
+	if err != nil {
 		return err
 	}
 	u := newTaskUpdate().trash(false)
 	env := writeEnvelope{id: uuid, action: 1, kind: "Task6", payload: u.build()}
-	if err := historyWrite(env); err != nil {
+	if err := historyWrite(identity, env); err != nil {
 		return err
 	}
 	syncAfterWrite()
@@ -1020,7 +1021,8 @@ func createArea(title string, tagUUIDs []string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := precheck(func(m mirrorLookup) error { return checkRefs(m, taskRefs{Tags: validatedTags}) }); err != nil {
+	identity, err := writeMirror(func(m mirrorLookup) error { return checkRefs(m, taskRefs{Tags: validatedTags}) })
+	if err != nil {
 		return "", err
 	}
 	payload := map[string]any{
@@ -1030,7 +1032,7 @@ func createArea(title string, tagUUIDs []string) (string, error) {
 		"xx": defaultExtension(),
 	}
 	env := writeEnvelope{id: areaUUID, action: 0, kind: "Area3", payload: payload}
-	if err := historyWrite(env); err != nil {
+	if err := historyWrite(identity, env); err != nil {
 		return "", err
 	}
 	syncAfterWrite()
@@ -1041,10 +1043,14 @@ func createTag(title, shorthand, parentUUID string) (string, error) {
 	if err := validateOptionalUUID("parent", parentUUID); err != nil {
 		return "", err
 	}
-	if parentUUID != "" {
-		if err := precheck(func(m mirrorLookup) error { return checkRefs(m, taskRefs{Tags: []string{parentUUID}}) }); err != nil {
-			return "", err
+	identity, err := writeMirror(func(m mirrorLookup) error {
+		if parentUUID == "" {
+			return nil
 		}
+		return checkRefs(m, taskRefs{Tags: []string{parentUUID}})
+	})
+	if err != nil {
+		return "", err
 	}
 	tagUUID := generateUUID()
 	pn := []string{}
@@ -1063,7 +1069,7 @@ func createTag(title, shorthand, parentUUID string) (string, error) {
 		"xx": defaultExtension(),
 	}
 	env := writeEnvelope{id: tagUUID, action: 0, kind: "Tag4", payload: payload}
-	if err := historyWrite(env); err != nil {
+	if err := historyWrite(identity, env); err != nil {
 		return "", err
 	}
 	syncAfterWrite()
@@ -1074,11 +1080,12 @@ func createHeading(title, projectUUID string) (string, error) {
 	if err := validateOptionalUUID("project", projectUUID); err != nil {
 		return "", err
 	}
-	if err := precheck(func(m mirrorLookup) error { return checkRefs(m, taskRefs{Project: projectUUID}) }); err != nil {
+	identity, err := writeMirror(func(m mirrorLookup) error { return checkRefs(m, taskRefs{Project: projectUUID}) })
+	if err != nil {
 		return "", err
 	}
 	env := headingCreateEnvelope(title, projectUUID)
-	if err := historyWrite(env); err != nil {
+	if err := historyWrite(identity, env); err != nil {
 		return "", err
 	}
 	syncAfterWrite()
@@ -1108,7 +1115,8 @@ func createProject(title, note, when, deadline, areaUUID string) (string, error)
 	if err := validateOptionalUUID("area", areaUUID); err != nil {
 		return "", err
 	}
-	if err := precheck(func(m mirrorLookup) error { return checkRefs(m, taskRefs{Area: areaUUID}) }); err != nil {
+	identity, err := writeMirror(func(m mirrorLookup) error { return checkRefs(m, taskRefs{Area: areaUUID}) })
+	if err != nil {
 		return "", err
 	}
 	projectUUID := generateUUID()
@@ -1162,7 +1170,7 @@ func createProject(title, note, when, deadline, areaUUID string) (string, error)
 	}
 
 	env := writeEnvelope{id: projectUUID, action: 0, kind: "Task6", payload: payload}
-	if err := historyWrite(env); err != nil {
+	if err := historyWrite(identity, env); err != nil {
 		return "", err
 	}
 	syncAfterWrite()
@@ -1177,10 +1185,11 @@ func createChecklistItem(title, taskUUID string) (string, error) {
 	if err := validateUUID("task_uuid", taskUUID); err != nil {
 		return "", err
 	}
-	if err := precheck(func(m mirrorLookup) error {
+	identity, err := writeMirror(func(m mirrorLookup) error {
 		_, err := requireActiveToDo(m, taskUUID)
 		return err
-	}); err != nil {
+	})
+	if err != nil {
 		return "", err
 	}
 	itemUUID := generateUUID()
@@ -1197,7 +1206,7 @@ func createChecklistItem(title, taskUUID string) (string, error) {
 		"xx": defaultExtension(),
 	}
 	env := writeEnvelope{id: itemUUID, action: 0, kind: "ChecklistItem3", payload: payload}
-	if err := historyWrite(env); err != nil {
+	if err := historyWrite(identity, env); err != nil {
 		return "", err
 	}
 	syncAfterWrite()
@@ -1208,7 +1217,8 @@ func completeChecklistItem(uuid string) error {
 	if err := validateUUID("uuid", uuid); err != nil {
 		return err
 	}
-	if err := precheck(func(m mirrorLookup) error { return checkChecklistStatus(m, uuid, thingscloud.TaskStatusCompleted) }); err != nil {
+	identity, err := writeMirror(func(m mirrorLookup) error { return checkChecklistStatus(m, uuid, thingscloud.TaskStatusCompleted) })
+	if err != nil {
 		return err
 	}
 	ts := nowTs()
@@ -1218,7 +1228,7 @@ func completeChecklistItem(uuid string) error {
 		"sp": ts,
 	}
 	env := writeEnvelope{id: uuid, action: 1, kind: "ChecklistItem3", payload: payload}
-	if err := historyWrite(env); err != nil {
+	if err := historyWrite(identity, env); err != nil {
 		return err
 	}
 	syncAfterWrite()
@@ -1229,7 +1239,8 @@ func uncompleteChecklistItem(uuid string) error {
 	if err := validateUUID("uuid", uuid); err != nil {
 		return err
 	}
-	if err := precheck(func(m mirrorLookup) error { return checkChecklistStatus(m, uuid, thingscloud.TaskStatusPending) }); err != nil {
+	identity, err := writeMirror(func(m mirrorLookup) error { return checkChecklistStatus(m, uuid, thingscloud.TaskStatusPending) })
+	if err != nil {
 		return err
 	}
 	payload := map[string]any{
@@ -1238,7 +1249,7 @@ func uncompleteChecklistItem(uuid string) error {
 		"sp": nil,
 	}
 	env := writeEnvelope{id: uuid, action: 1, kind: "ChecklistItem3", payload: payload}
-	if err := historyWrite(env); err != nil {
+	if err := historyWrite(identity, env); err != nil {
 		return err
 	}
 	syncAfterWrite()
@@ -1249,10 +1260,11 @@ func deleteChecklistItem(uuid string) error {
 	if err := validateUUID("uuid", uuid); err != nil {
 		return err
 	}
-	if err := precheck(func(m mirrorLookup) error {
+	identity, err := writeMirror(func(m mirrorLookup) error {
 		_, err := findChecklistItem(m, uuid)
 		return err
-	}); err != nil {
+	})
+	if err != nil {
 		return err
 	}
 	// Delete via Tombstone2
@@ -1262,7 +1274,7 @@ func deleteChecklistItem(uuid string) error {
 		"dld":   nowTs(),
 	}
 	env := writeEnvelope{id: tombUUID, action: 0, kind: "Tombstone2", payload: payload}
-	if err := historyWrite(env); err != nil {
+	if err := historyWrite(identity, env); err != nil {
 		return err
 	}
 	syncAfterWrite()

@@ -72,7 +72,7 @@ func useCloudStub(t *testing.T, stub cloudStub) *bytes.Buffer {
 	http.DefaultTransport = stub
 	// The write preconditions (KI-10) pass: these tests are about what happens
 	// after them.
-	writeMirror = func() (mirrorLookup, error) { return fakeMirror{anyOpenToDo: true}, nil }
+	writeMirror = fixedWriteMirror(fakeMirror{anyOpenToDo: true})
 	log.SetOutput(&logs)
 	t.Cleanup(func() {
 		http.DefaultTransport = prevTransport
@@ -130,30 +130,13 @@ func assertNoHistoryKey(t *testing.T, where, s string) {
 }
 
 func TestHistoryWrite_KI35_ErrorHidesHistoryKey(t *testing.T) {
-	const itemsAt5 = `{"items":[],"current-item-index":5,"schema":301}`
 	cases := []struct {
 		name string
 		stub cloudStub
 		want string
 	}{
-		{
-			name: "history sync refused",
-			stub: cloudStub{},
-			want: `history sync failed: Get "https://cloud.culturedcode.com/<redacted>": ` + errConnRefused.Error(),
-		},
-		{
-			name: "commit refused",
-			stub: cloudStub{ki35HistoryURL + "/items": stubOK(itemsAt5)},
-			want: `write failed: Post "https://cloud.culturedcode.com/<redacted>": ` + errConnRefused.Error(),
-		},
-		{
-			name: "re-sync after 409 refused",
-			stub: cloudStub{
-				ki35HistoryURL + "/items?start-index=0": stubOK(itemsAt5),
-				ki35HistoryURL + "/commit":              {http.StatusConflict, `{}`},
-			},
-			want: `history re-sync failed: Get "https://cloud.culturedcode.com/<redacted>": ` + errConnRefused.Error(),
-		},
+		{"commit refused", cloudStub{}, `write outcome unknown; reread before retrying: Post "https://cloud.culturedcode.com/<redacted>": ` + errConnRefused.Error()},
+		{"KI-40 conflict", cloudStub{ki35HistoryURL + "/commit": {http.StatusConflict, `{}`}}, "write conflict: reread the target and references before retrying"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

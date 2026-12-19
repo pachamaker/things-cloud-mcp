@@ -85,7 +85,7 @@ cases has not been verified.
   commits. A valid move to an unrelated parent still succeeds.
 
 ### KI-40 · A write conflict can replay a stale payload
-- **Status:** open (P1) · **Evidence:** a local test changed a referenced object between
+- **Status:** fixed locally (checked ancestor, no blind replay; fakecloud conflict test) · **Evidence:** a local test changed a referenced object between
   attempts. `historyWrite` retried the original payload at a newer ancestor index
   without rerunning its preconditions (`server/write.go`).
 - **Proposed fix:** return an actionable conflict after the first `409`. The caller

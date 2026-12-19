@@ -245,7 +245,7 @@ carries all three.
   Upcoming, …) are *derived locally*; Things Cloud has no view endpoints, and the SDK's
   own `TasksIn*` queries are not used.
 - **Write path:** tool call → input validation → Things wire payload in
-  `server/write.go` → `history.Write()` commit with `ancestor-index` (retry once on
+  `server/write.go` → `WriteAtAncestor` at the checked cursor (return conflict on
   409) → post-write sync.
 - **Source of truth** is the Things Cloud history; SQLite (`$DATA_DIR/things-upstream.db`)
   is a disposable cache. The SDK replays it from scratch after reader fixes, keeping a

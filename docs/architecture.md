@@ -201,8 +201,8 @@ sequenceDiagram
   end
 ```
 
-Write semantics depend on the command. Ordinary `historyWrite` commands can
-retry once on a stale ancestor and refresh the mirror on a best-effort basis.
+Write semantics depend on the command. Ordinary `historyWrite` commands commit at the checked cursor,
+refuse stale writes without retrying and refresh the mirror on a best-effort basis.
 Guarded operations such as cancellation and project Area moves bind the commit
 to the checked history cursor, report conflicts and verify the resulting
 state. The Things Cloud history is authoritative. SQLite is a rebuildable mirror.
