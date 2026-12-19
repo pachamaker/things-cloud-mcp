@@ -97,7 +97,7 @@ cases has not been verified.
   Update the sandbox test that currently expects an automatic retry.
 
 ### KI-41 · MCP POST bodies have no application size limit
-- **Status:** open (P1) · **Evidence:** a local test with a read token sent an oversized
+- **Status:** fixed locally (1 MiB, TestKI41RequestLimit) · **Evidence:** a local test with a read token sent an oversized
   body without `Content-Length`. The MCP library read it in full (`server/main.go`
   `newRouter`, `mcp-go` v0.44.0 `server/streamable_http.go`). With no upstream limit,
   large concurrent requests can exhaust memory.

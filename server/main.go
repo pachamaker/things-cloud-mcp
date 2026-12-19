@@ -1,10 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
@@ -76,7 +78,7 @@ func newRouter(g gate, writes bool) *http.ServeMux {
 		jsonResponse(w, map[string]string{"service": "things-cloud-api", "status": "ok", "version": version})
 	})
 	g.registerPublic(mux)
-	mux.Handle("/mcp", g.protect(newMCPHandler(writes)))
+	mux.Handle("/mcp", g.protect(limitMCPBody(newMCPHandler(writes))))
 	return mux
 }
 
@@ -241,10 +243,36 @@ func main() {
 		g = og
 	}
 
-	server := &http.Server{Addr: listenAddr(authCfg, port), Handler: newRouter(g, writes)}
+	server := &http.Server{ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 2 * time.Minute, Addr: listenAddr(authCfg, port), Handler: newRouter(g, writes)}
 
 	log.Printf("Starting server %s on %s", version, server.Addr)
 	if err := serveWithGracefulShutdown(shutdownCtx, server, shutdownTimeout); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// Bound the JSON message before mcp-go decodes it. Keep the response stream
+// unbuffered and free of a server-wide write deadline.
+func limitMCPBody(next http.Handler) http.Handler {
+	const maxBytes = 1 << 20
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			if r.ContentLength > maxBytes {
+				jsonError(w, "MCP request exceeds 1 MiB", http.StatusRequestEntityTooLarge)
+				return
+			}
+			body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBytes))
+			if err != nil {
+				var limit *http.MaxBytesError
+				if errors.As(err, &limit) {
+					jsonError(w, "MCP request exceeds 1 MiB", http.StatusRequestEntityTooLarge)
+				} else {
+					jsonError(w, "cannot read MCP request", http.StatusBadRequest)
+				}
+				return
+			}
+			r.Body = io.NopCloser(bytes.NewReader(body))
+		}
+		next.ServeHTTP(w, r)
+	})
 }
