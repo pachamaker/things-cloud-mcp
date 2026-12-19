@@ -20,6 +20,9 @@ import (
 // not a native-client capture or a Things Cloud round trip.
 func interceptHeadingWrite(t *testing.T, tasks map[string]*things.Task, call func() error) map[string]json.RawMessage {
 	t.Helper()
+	oldCandidate := triageCandidateWrites
+	triageCandidateWrites = true
+	t.Cleanup(func() { triageCandidateWrites = oldCandidate })
 	oldTransport, oldMirror, oldHistory := http.DefaultTransport, writeMirror, history
 	t.Cleanup(func() { http.DefaultTransport, writeMirror, history = oldTransport, oldMirror, oldHistory })
 	writeMirror = fixedWriteMirror(fakeMirror{tasks: tasks})
@@ -280,5 +283,18 @@ func TestHeadingMCPSchema(t *testing.T) {
 	}
 	if found != 2 {
 		t.Fatalf("found %d create/edit tools", found)
+	}
+}
+
+func TestKI45RefuseUnverifiedAssignment(t *testing.T) {
+	tasks, id, _, heading := headingFixtures()
+	old := writeMirror
+	t.Cleanup(func() { writeMirror = old })
+	writeMirror = fixedWriteMirror(fakeMirror{tasks: tasks})
+	if err := editTask(EditTaskRequest{UUID: id, Heading: heading}); !isInvalidInput(err) {
+		t.Fatal("unverified move accepted")
+	}
+	if _, err := createTask(CreateTaskRequest{Title: "example", Heading: heading}); !isInvalidInput(err) {
+		t.Fatal("unverified assignment accepted")
 	}
 }

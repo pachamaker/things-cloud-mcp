@@ -54,17 +54,17 @@ See [migration, examples and verification](testing/bounded-mcp-reads.md).
 
 | Tool | Description | Parameters |
 |------|-------------|------------|
-| `things_create_task` | Create a task | `title` (req), `note`, `when`, `deadline`, `project`, `heading`, `parent_task`, `tags` |
+| `things_create_task` | Create a task | `title` (req), `note`, `when`, `deadline`, `project`, `heading` (disabled pending KI-45), `parent_task`, `tags` |
 | `things_create_project` | Create a project | `title` (req), `note`, `when`, `deadline`, `area` |
 | `things_move_project` | Move an open project to the beginning of an existing Area and return its verified placement. A project already there keeps its position. | `project_uuid`, `area_uuid` |
-| `things_create_heading` | Create a heading in a project | `title` (req), `project`, optional guarded `request_id` and `expected_version` |
+| `things_create_heading` | Create a heading in a project | `title` (req), `project` (req), optional guarded `request_id` and `expected_version` |
 | `things_edit_heading` | Rename a heading when protocol support is verified | `heading_uuid`, `title`, `request_id`, `expected_version` |
 | `things_delete_heading` | Move an empty heading to Trash. Transfer before trash requires verified protocol support. | `heading_uuid`, `request_id`, `expected_version`, optional `move_to` |
 | `things_reorder_headings` | Set heading order when protocol support is verified | `project_uuid`, `ordered_uuids`, `request_id`, `expected_version` |
 | `things_reorder_tasks` | Set task order in a project or heading when protocol support is verified | `project_uuid`, optional `heading_uuid`, `ordered_uuids`, `request_id`, `expected_version` |
 | `things_create_area` | Create an area | `title` (req), `tags` |
 | `things_create_tag` | Create a tag | `title` (req), `shorthand`, `parent` |
-| `things_edit_task` | Edit a task | `uuid` (req), `title`, `note`, `when`, `deadline`, `project`, `heading`, `parent_task`, `area`, `tags`, optional guarded `request_id` and `expected_version` |
+| `things_edit_task` | Edit a task | `uuid` (req), `title`, `note`, `when`, `deadline`, `project`, `heading` (disabled pending KI-45), `parent_task`, `area`, `tags`, optional guarded `request_id` and `expected_version` |
 | `things_complete_task` | Complete a task | `uuid` |
 | `things_cancel_task` | Cancel an open, non-repeating to-do and confirm `canceled` after sync. Repeating the request for an already canceled to-do skips the write. | `uuid` |
 | `things_uncomplete_task` | Reopen a completed or canceled task | `uuid` |

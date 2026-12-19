@@ -395,7 +395,7 @@ round trip for this operation.
 
 ## Pending heading-assignment write (KI-45)
 
-The local MCP implementation accepts `heading` on create/edit and proposes
+Production rejects `heading` on create/edit. The offline candidate encoder proposes
 `agr: [headingUUID]`, `pr: [owningProjectUUID]`, `ar: []`. Heading-only edits omit
 all scheduling, deadline, note, tag and index fields. This follows the SDK CLI's
 heading reference and clears conflicting containers explicitly; it is **not** a
