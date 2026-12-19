@@ -94,8 +94,11 @@ Choices the owner approved when KI-07 was implemented:
   requests whose `Host` or `Origin` is not loopback (DNS rebinding; `mcp-go` v0.44 has no
   such check).
 - **Signing keys:** discovered from the issuer's metadata (RFC 8414, then OIDC), cached,
-  refreshed hourly or on an unknown `kid` at most once a minute; the last good keys survive
-  an outage, and an issuer that was never reachable yields `503`, not `401`.
+  refreshed hourly or on an unknown `kid` at most once a minute. Only the issuer's
+  HTTPS origin is allowed (implicit and explicit port 443 are equivalent).
+  Redirects are refused. During an outage known keys can be used for up to
+  75 minutes from the last successful fetch. Missing or expired key sets yield
+  `503` until a refresh succeeds.
 - **Library:** `go-jose/v4` for JWS/JWT; asymmetric algorithms only.
 
 ## Consequences

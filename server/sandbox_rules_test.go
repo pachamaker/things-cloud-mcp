@@ -349,10 +349,10 @@ func wireViolations(item wireItem, today int64) []string {
 	p := item.Payload
 	// rr: null and rt: [] belong to the full create key set the official
 	// client sends; anything else touches recurrence (KI-01, ADR-0004).
-	if raw, ok := p["rr"]; ok && (item.Action != 0 || !isJSONNull(raw)) {
+	if raw, ok := p["rr"]; ok && (item.Action != 0 || item.Kind != "Task6" || !isJSONNull(raw) || len(p) != 34 || !ordinaryCreateMarkers(p)) {
 		v = append(v, fmt.Sprintf("%s: writes rr (KI-01)", item.UUID))
 	}
-	if raw, ok := p["rt"]; ok && (item.Action != 0 || !isEmptyJSONArrayOrNull(raw)) {
+	if raw, ok := p["rt"]; ok && (item.Action != 0 || item.Kind != "Task6" || string(raw) != "[]") {
 		v = append(v, fmt.Sprintf("%s: writes rt (KI-01)", item.UUID))
 	}
 	for _, key := range []string{"ix", "ti"} {

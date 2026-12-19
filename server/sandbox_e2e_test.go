@@ -18,7 +18,7 @@ import (
 )
 
 // TestSandboxE2E drives every MCP tool against the sandbox account, checks
-// read-after-write view membership, the 409 retry, and what landed on the
+// read-after-write view membership, 409 conflict refusal, and what landed on the
 // wire, then trashes what it created. docs/testing/sandbox-e2e.md.
 func TestSandboxE2E(t *testing.T) {
 	h := startSandboxHarness(t, harnessRun)
@@ -297,7 +297,12 @@ func TestSandboxE2E(t *testing.T) {
 		done := h.cloud.armConflict(k, func() error { return h.observer.retitle(k, observerTitle) })
 		defer h.cloud.disarmConflict()
 
-		h.act(t, "things_edit_task", map[string]any{"uuid": k, "note": "written after a 409"}, "updated")
+		// The observer and server share the counting transport: one POST each.
+		posts := h.cloud.stats().CommitPosts
+		msg, failed := h.call(t, "things_edit_task", map[string]any{"uuid": k, "note": "stale note"})
+		if !failed || !strings.Contains(msg, "conflict") || h.cloud.stats().CommitPosts-posts != 2 {
+			t.Fatal("KI-40: expected a conflict after exactly one server commit attempt")
+		}
 		select {
 		case err := <-done:
 			if err != nil {
@@ -307,10 +312,10 @@ func TestSandboxE2E(t *testing.T) {
 			t.Fatal("the server sent no commit for the task, so no conflict was injected")
 		}
 		if got := h.cloud.stats().Conflicts - before; got < 1 {
-			t.Fatal("Things Cloud accepted a commit with a stale ancestor-index; the 409 retry was not exercised")
+			t.Fatal("Things Cloud accepted a commit with a stale ancestor-index; 409 conflict refusal was not exercised")
 		}
-		if got := h.getTask(t, k); got.Title != observerTitle || got.Note != "written after a 409" {
-			t.Errorf("after the retried write: title from the second client %t, note from the server %t", got.Title == observerTitle, got.Note == "written after a 409")
+		if got := h.getTask(t, k); got.Title != observerTitle || got.Note != "" {
+			t.Errorf("after conflict refusal: title from the second client %t, note from the server %t", got.Title == observerTitle, got.Note == "")
 		}
 	})
 
@@ -344,8 +349,8 @@ func TestSandboxE2E(t *testing.T) {
 		if c := task("lifecycle"); c.Status != things.TaskStatusPending || c.InTrash {
 			t.Errorf("lifecycle task in the observer mirror: %s", publicSDKTask(c))
 		}
-		if k := task("conflict"); k.Title != title("conflict renamed by the second client") || k.Note != "written after a 409" {
-			t.Errorf("conflict task in the observer mirror: title from the second client %t, note from the server %t", k.Title == title("conflict renamed by the second client"), k.Note == "written after a 409")
+		if k := task("conflict"); k.Title != title("conflict renamed by the second client") || k.Note != "" {
+			t.Errorf("conflict task in the observer mirror: title from the second client %t, note from the server %t", k.Title == title("conflict renamed by the second client"), k.Note == "")
 		}
 		if a, err := st.Area(id["area"]); err != nil || a == nil || a.Title != title("area") {
 			t.Errorf("area %s in the observer mirror: found %t, title as written %t, %v", id["area"], a != nil, a != nil && a.Title == title("area"), err)

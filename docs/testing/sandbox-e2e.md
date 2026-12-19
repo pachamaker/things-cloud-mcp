@@ -277,7 +277,7 @@ ignores. Check `git ls-files .github` before committing.
 | checklist | add, complete, reopen, delete |
 | repeat_rejected | `repeat` on create and edit (`"none"` included) is rejected with KI-01 and sends no commit |
 | read_tools | projects, areas, tags, project/area tasks, all tasks, search |
-| conflict_409 | the observer commits a title change to a to-do while the server's edit is in flight; Things Cloud must answer 409 and the server's retry must land both changes |
+| conflict_409 | the observer commits a title change to a to-do while the server's edit is in flight; Things Cloud must answer 409 and the server must return a conflict without replaying the edit |
 | observer_mirror | a second SDK client syncs into its own temporary SQLite mirror; titles, parents, tags, statuses, trash flags and view classification must match |
 | wire | every committed item is read back from raw history: same kind and action, stored payload equals sent payload, and it passes the firewall rules again; writes by other devices to run objects are logged |
 | cleanup | everything created is trashed; the observer confirms |

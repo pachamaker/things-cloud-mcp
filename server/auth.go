@@ -38,6 +38,7 @@ const (
 	tokenLeeway      = time.Minute
 	jwksMinRefresh   = time.Minute
 	jwksMaxAge       = time.Hour
+	jwksHardAge      = jwksMaxAge + 15*time.Minute
 	authFetchTimeout = 10 * time.Second
 	maxTokenBytes    = 16 << 10
 	maxAuthDocBytes  = 1 << 20
@@ -187,8 +188,8 @@ func listenAddr(cfg authConfig, port string) string {
 // jwksCache holds the issuer's signing keys. It refetches them when they are
 // older than jwksMaxAge or a token names an unknown kid, at most once per
 // jwksMinRefresh, so forged kids cannot turn the server into a request
-// amplifier. A failed refresh keeps the last good keys. One fetch runs at a
-// time and outside the lock: requests whose key is cached never wait for it.
+// amplifier. A failed refresh permits known keys only before jwksHardAge.
+// A single refresh runs outside the lock.
 type jwksCache struct {
 	issuer string
 	client *http.Client
@@ -212,7 +213,7 @@ func (c *jwksCache) lookup(ctx context.Context, kid string) (jose.JSONWebKey, er
 	}
 	var wait chan struct{}
 	switch {
-	case c.refreshing != nil && found:
+	case c.refreshing != nil && found && now.Sub(c.fetchedAt) < jwksHardAge:
 		c.mu.Unlock()
 		return key, nil
 	case c.refreshing != nil:
@@ -231,11 +232,11 @@ func (c *jwksCache) lookup(ctx context.Context, kid string) (jose.JSONWebKey, er
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.fetchedAt.IsZero() || c.now().Sub(c.fetchedAt) >= jwksHardAge {
+		return jose.JSONWebKey{}, errKeysUnavailable
+	}
 	if key, found := c.find(kid); found {
 		return key, nil
-	}
-	if c.fetchedAt.IsZero() {
-		return jose.JSONWebKey{}, errKeysUnavailable
 	}
 	return jose.JSONWebKey{}, fmt.Errorf("%w: unknown signing key", errInvalidToken)
 }
@@ -320,6 +321,16 @@ func (c *jwksCache) fetch(ctx context.Context) ([]jose.JSONWebKey, error) {
 	return keys, nil
 }
 
+func sameHTTPSOrigin(a, b *url.URL) bool {
+	port := func(u *url.URL) string {
+		if u.Port() == "" {
+			return "443"
+		}
+		return u.Port()
+	}
+	return a.Scheme == "https" && b.Scheme == "https" && strings.EqualFold(a.Hostname(), b.Hostname()) && port(a) == port(b)
+}
+
 // discoverJWKS reads RFC 8414 metadata, falling back to OpenID Connect
 // discovery, and insists that the document describes the configured issuer.
 func (c *jwksCache) discoverJWKS(ctx context.Context) (string, error) {
@@ -344,8 +355,12 @@ func (c *jwksCache) discoverJWKS(ctx context.Context) (string, error) {
 		if meta.Issuer != c.issuer {
 			return "", fmt.Errorf("%s describes issuer %q, want %q", metadataURL, meta.Issuer, c.issuer)
 		}
-		if _, err := parseHTTPSURL("jwks_uri", meta.JWKSURI); err != nil {
+		keys, err := parseHTTPSURL("jwks_uri", meta.JWKSURI)
+		if err != nil {
 			return "", fmt.Errorf("%s: %w", metadataURL, err)
+		}
+		if !sameHTTPSOrigin(keys, u) {
+			return "", errors.New("jwks_uri must use the configured issuer origin")
 		}
 		return meta.JWKSURI, nil
 	}

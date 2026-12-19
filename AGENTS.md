@@ -33,9 +33,12 @@ feature unimplemented.
    `docs/protocol/things-cloud.md` or you add a capture fixture from the official
    client following §8 of that document. Things Cloud accepts anything; the Things
    apps crash on bad data, sometimes irreversibly.
-3. **Recurrence writes are forbidden.** Do not send `rr` (not even `null`), do not
-   modify repeating templates or instances, do not re-enable the `repeat` parameter.
-   Incident 2026-08-18 (KI-01, ADR-0004).
+3. **Recurrence writes are forbidden.** Only a full, typed ordinary Task6 create
+   (`t=0`, `tp=0/1/2` for a to-do, project or heading) with a fresh server-generated
+   UUID may carry `rr: null`. Require `rp: null`, `rt: []`, `icsd: null`, `acrd: null`,
+   `icc: 0` and `lt: false` together. Reject any other `rr`, including null on
+   updates and ledger replays. Never modify repeating templates or instances or
+   re-enable `repeat`. Incident 2026-08-18 (KI-01, ADR-0004).
 4. **IDs must be safe Base58.** Never emit an identifier whose natural encoding drops a
    leading zero byte (KI-26): generate IDs only with `generateUUID` (`server/write.go`),
    never with the SDK's `NewUUID`. Never write `Task7` items until a validated encoder
@@ -95,10 +98,10 @@ docker run --rm --network none things-cloud-mcp:v2.0.0   # offline smoke: exits 
 If the default Go proxy is unreachable (e.g. a corporate proxy), prefix commands with
 `GOPROXY=https://proxy.golang.org,direct`.
 
-`go.mod` keeps `go 1.25.0` as the minimum and pins `toolchain go1.26.11` (KI-32): a local
-`go` older than that downloads and uses Go 1.26.11 (`GOTOOLCHAIN=auto`), a newer one
-builds with itself. CI and the Docker builder (`golang:1.26.11-alpine`, pinned by digest)
-use 1.26.11; bump the `toolchain` line and the `Dockerfile` tag and digest together.
+`go.mod` keeps `go 1.25.0` as the minimum and pins `toolchain go1.26.12` (KI-32): a local
+`go` older than that downloads and uses Go 1.26.12 (`GOTOOLCHAIN=auto`), a newer one
+builds with itself. CI and the Docker builder (`golang:1.26.12-alpine`, pinned by digest)
+use 1.26.12; bump the `toolchain` line and the `Dockerfile` tag and digest together.
 
 Run the server locally **against the sandbox account only**:
 
@@ -189,7 +192,7 @@ server refuses to start. Tokens need the scope `things.read` for any request and
 refuses to start while it is set (ADR-0002).
 
 Baseline: CI (`.github/workflows/ci.yml`) is configured to run `go mod tidy -diff`, build, vet,
-`go test -race ./...` and `govulncheck` on Go 1.26.11 for every pull request and push to
+`go test -race ./...` and `govulncheck` on Go 1.26.12 for every pull request and push to
 `main`; these checks must pass before release. `staticcheck -tags 'e2e fakecloud'` is gated too (KI-33). Do not add
 failures.
 
@@ -245,7 +248,7 @@ carries all three.
   Upcoming, …) are *derived locally*; Things Cloud has no view endpoints, and the SDK's
   own `TasksIn*` queries are not used.
 - **Write path:** tool call → input validation → Things wire payload in
-  `server/write.go` → `history.Write()` commit with `ancestor-index` (retry once on
+  `server/write.go` → `WriteAtAncestor` at the checked cursor (return conflict on
   409) → post-write sync.
 - **Source of truth** is the Things Cloud history; SQLite (`$DATA_DIR/things-upstream.db`)
   is a disposable cache. The SDK replays it from scratch after reader fixes, keeping a
@@ -271,7 +274,7 @@ Details and target architecture: `docs/architecture.md`.
 | Deadline | `dd`; suppressed overdue: `dds` | year 4001 = "never" (KI-04) |
 | Project / subtask parent | `pr` | heading membership in `agr` (KI-13) |
 | Area / Tags | `ar` / `tg` | arrays of UUIDs |
-| Recurrence | `rr` on hidden template, `rt` on instances | read-only, ⛔ write |
+| Recurrence | `rr` on hidden template, `rt` on instances | read-only, ordinary create defaults only (§2 rule 3) |
 | IDs | 21–22 char Base58 (generated: 22) | non-canonical IDs crash Things (KI-26) |
 
 Verified placement writes: Inbox `st0,sr∅,tir∅` · Today `st1,sr=today,tir=today` ·

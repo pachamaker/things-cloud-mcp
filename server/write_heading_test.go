@@ -20,9 +20,12 @@ import (
 // not a native-client capture or a Things Cloud round trip.
 func interceptHeadingWrite(t *testing.T, tasks map[string]*things.Task, call func() error) map[string]json.RawMessage {
 	t.Helper()
+	oldCandidate := allowHeadingAssignment
+	allowHeadingAssignment = true
+	t.Cleanup(func() { allowHeadingAssignment = oldCandidate })
 	oldTransport, oldMirror, oldHistory := http.DefaultTransport, writeMirror, history
 	t.Cleanup(func() { http.DefaultTransport, writeMirror, history = oldTransport, oldMirror, oldHistory })
-	writeMirror = func() (mirrorLookup, error) { return fakeMirror{tasks: tasks}, nil }
+	writeMirror = fixedWriteMirror(fakeMirror{tasks: tasks})
 	stop := errors.New("offline heading commit intercepted")
 	var payload map[string]json.RawMessage
 	http.DefaultTransport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
@@ -179,7 +182,7 @@ func TestHeadingRejectsInvalidPlacementBeforeCommit(t *testing.T) {
 			}
 			oldMirror, oldTransport := writeMirror, http.DefaultTransport
 			t.Cleanup(func() { writeMirror, http.DefaultTransport = oldMirror, oldTransport })
-			writeMirror = func() (mirrorLookup, error) { return fakeMirror{tasks: tasks}, nil }
+			writeMirror = fixedWriteMirror(fakeMirror{tasks: tasks})
 			http.DefaultTransport = roundTripFunc(func(*http.Request) (*http.Response, error) {
 				t.Fatal("invalid heading attempted network write")
 				return nil, errors.New("forbidden")
@@ -234,9 +237,7 @@ func TestHeadingEditExplicitChanges(t *testing.T) {
 	tag := generateUUID()
 	// The interceptor's mirror is extended for explicitly requested tags.
 	p := interceptHeadingWrite(t, tasks, func() error {
-		writeMirror = func() (mirrorLookup, error) {
-			return fakeMirror{tasks: tasks, tags: map[string]*things.Tag{tag: {UUID: tag}}}, nil
-		}
+		writeMirror = fixedWriteMirror(fakeMirror{tasks: tasks, tags: map[string]*things.Tag{tag: {UUID: tag}}})
 		return editTask(EditTaskRequest{UUID: id, Heading: heading, When: "someday", Note: "replacement", Tags: tag, Deadline: "none"})
 	})
 	if string(p["st"]) != "2" || string(p["dd"]) != "null" {
@@ -282,5 +283,18 @@ func TestHeadingMCPSchema(t *testing.T) {
 	}
 	if found != 2 {
 		t.Fatalf("found %d create/edit tools", found)
+	}
+}
+
+func TestKI45RefuseUnverifiedAssignment(t *testing.T) {
+	tasks, id, _, heading := headingFixtures()
+	old := writeMirror
+	t.Cleanup(func() { writeMirror = old })
+	writeMirror = fixedWriteMirror(fakeMirror{tasks: tasks})
+	if err := editTask(EditTaskRequest{UUID: id, Heading: heading}); !isInvalidInput(err) {
+		t.Fatal("unverified move accepted")
+	}
+	if _, err := createTask(CreateTaskRequest{Title: "example", Heading: heading}); !isInvalidInput(err) {
+		t.Fatal("unverified assignment accepted")
 	}
 }

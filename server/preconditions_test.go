@@ -187,7 +187,7 @@ func TestCompleteTask_KI10_UnknownUUIDSendsNothing(t *testing.T) {
 		t.Errorf("unexpected request to %s", r.URL.Host)
 		return nil, errors.New("no network in this test")
 	})
-	writeMirror = func() (mirrorLookup, error) { return newKI10Mirror(), nil }
+	writeMirror = fixedWriteMirror(newKI10Mirror())
 
 	cases := map[string]func() error{
 		"complete": func() error { return completeTask(generateUUID()) },
@@ -328,7 +328,7 @@ func TestWrites_KI01_RepeatingSendsNothing(t *testing.T) {
 		return nil, errors.New("no network in this test")
 	})
 	m, ids := newKI01Mirror()
-	writeMirror = func() (mirrorLookup, error) { return m, nil }
+	writeMirror = fixedWriteMirror(m)
 
 	cases := map[string]func() error{
 		"complete template":   func() error { return completeTask(ids["template"]) },
@@ -367,5 +367,11 @@ func TestTrashHeadingRefusesHiddenAndTrashedMembers(t *testing.T) {
 			m.tasks[member.UUID] = &member
 			assertPrecondition(t, checkTrash(m, "heading"), "nonempty heading")
 		})
+	}
+}
+
+func fixedWriteMirror(m mirrorLookup) func(func(mirrorLookup) error) (mirrorIdentity, error) {
+	return func(check func(mirrorLookup) error) (mirrorIdentity, error) {
+		return mirrorIdentity{key: ki35HistoryKey, cursor: 5}, check(m)
 	}
 }

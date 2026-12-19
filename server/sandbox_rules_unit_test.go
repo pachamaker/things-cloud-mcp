@@ -213,7 +213,8 @@ func commitBody(t *testing.T, envs ...writeEnvelope) []byte {
 	t.Helper()
 	m := map[string]any{}
 	for _, e := range envs {
-		m[e.id] = e
+		// Deliberately malformed fixtures must reach the independent firewall.
+		m[e.id] = map[string]any{"t": e.action, "e": e.kind, "p": e.payload}
 	}
 	b, err := json.Marshal(m)
 	if err != nil {

@@ -35,12 +35,10 @@ func TestEditTaskProjectMoveClearsHeading(t *testing.T) {
 	t.Cleanup(func() {
 		http.DefaultTransport, writeMirror, history = originalTransport, originalMirror, originalHistory
 	})
-	writeMirror = func() (mirrorLookup, error) {
-		return fakeMirror{tasks: map[string]*things.Task{
-			id:      {Type: things.TaskTypeTask, Schedule: things.TaskScheduleSomeday, ActionGroupIDs: []string{generateUUID()}},
-			project: {Type: things.TaskTypeProject},
-		}}, nil
-	}
+	writeMirror = fixedWriteMirror(fakeMirror{tasks: map[string]*things.Task{
+		id:      {Type: things.TaskTypeTask, Schedule: things.TaskScheduleSomeday, ActionGroupIDs: []string{generateUUID()}},
+		project: {Type: things.TaskTypeProject},
+	}})
 	stop := errors.New("captured test commit")
 	var payload map[string]json.RawMessage
 	http.DefaultTransport = roundTripFunc(func(req *http.Request) (*http.Response, error) {

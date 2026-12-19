@@ -161,7 +161,7 @@ Tasks, projects and headings are all `Task6`, distinguished by `tp`.
 | `tg` | tags | `[tagUUID, ...]` | ✅ |
 | `ix` | index within its container | int; the official client writes negative values too (`-867`, `-2383` in the recurrence capture) | ✅ |
 | `cd` / `md` | creation / modification instant | | ✅ |
-| `rr` | recurrence rule | object or `null`, see §5.3 | ⛔ |
+| `rr` | recurrence rule | object or `null`, see §5.3 | ordinary create default only (§5.3) |
 | `rt` | repeating template | `[templateUUID]` on instances, `[]` on everything else | ✅ read (capture, §5.3) |
 | `icsd` | instance creation start date | calendar date on a template (§5.3), `null` elsewhere | 🟡 |
 | `icc` | instance creation count | on a template the instances so far (`1`, then `2` after the app generated one), `0` elsewhere | 🟡 |
@@ -233,8 +233,14 @@ The server always writes full-text notes. Delta patches are applied with
 
 ### 5.3 Recurrence (`rr`) ⛔
 
-Do not write `rr`, and do not write to templates or instances (KI-01, ADR-0004). The
-evidence below is for reading and for a future ADR; it comes from the official app
+Never modify templates or instances (KI-01, ADR-0004). The only allowed `rr`
+is explicit JSON null in the complete 34-field Task6 create for a new ordinary
+to-do, project or heading (`t=0`, `tp=0/1/2`, fresh server-generated UUID).
+Require `rp: null`, `rt: []`, `icsd: null`, `acrd: null`, `icc: 0` and `lt: false`.
+An instance can also have `rr: null` but links to a template via `rt`.
+Omit `rr` entirely on updates. Ledger writes and replays reject it unconditionally.
+
+The evidence below comes from the official app
 making two to-dos repeat on the sandbox account
 (`testdata/captures/recurrence-seeds-2026-10-11.json`) and completing their instances
 (`recurrence-completion-2026-10-11.json`; README next to them, pinned by
@@ -395,7 +401,7 @@ round trip for this operation.
 
 ## Pending heading-assignment write (KI-45)
 
-The local MCP implementation accepts `heading` on create/edit and proposes
+Production rejects `heading` on create/edit. The offline candidate encoder proposes
 `agr: [headingUUID]`, `pr: [owningProjectUUID]`, `ar: []`. Heading-only edits omit
 all scheduling, deadline, note, tag and index fields. This follows the SDK CLI's
 heading reference and clears conflicting containers explicitly; it is **not** a

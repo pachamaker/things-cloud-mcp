@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	gosync "sync"
 	"time"
 
 	things "github.com/arthursoares/things-cloud-sdk"
@@ -63,7 +62,7 @@ type syncGate struct {
 	now        func() time.Time
 	window     time.Duration
 
-	mu          gosync.Mutex
+	mu          gateMutex
 	lastStart   time.Time
 	lastErr     error
 	backoff     time.Duration
@@ -78,8 +77,23 @@ type syncGate struct {
 	nextRebuild    time.Time
 }
 
+// A single token protects SDK state. Collection reads can abandon their
+// wait without leaving a goroutine queued to start a sync after cancellation.
+type gateMutex chan struct{}
+
+func (m gateMutex) Lock()   { m <- struct{}{} }
+func (m gateMutex) Unlock() { <-m }
+func (m gateMutex) TryLock() bool {
+	select {
+	case m <- struct{}{}:
+		return true
+	default:
+		return false
+	}
+}
+
 func newSyncGate(inner changeSyncer, now func() time.Time) *syncGate {
-	return &syncGate{inner: inner, now: now, window: syncFreshness}
+	return &syncGate{mu: make(gateMutex, 1), inner: inner, now: now, window: syncFreshness}
 }
 
 // Sync is for reads: it returns the outcome of a sync that started less than
@@ -111,7 +125,10 @@ func (g *syncGate) sync(window, checkAge time.Duration) ([]sync.Change, error) {
 	arrived := g.now()
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	return g.syncLocked(arrived, window, checkAge)
+}
 
+func (g *syncGate) syncLocked(arrived time.Time, window, checkAge time.Duration) ([]sync.Change, error) {
 	if err := g.mirrorUnavailable(arrived); err != nil {
 		return nil, err
 	}
@@ -263,4 +280,11 @@ func isRateLimited(err error) bool {
 func isHistoryNotFound(err error) bool {
 	var httpErr *things.HTTPError
 	return errors.As(err, &httpErr) && httpErr.StatusCode == http.StatusNotFound
+}
+
+// Keep rate-limit backoff intact while requiring the next read to sync.
+func (g *syncGate) invalidateReadWindow() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.lastStart = time.Time{}
 }

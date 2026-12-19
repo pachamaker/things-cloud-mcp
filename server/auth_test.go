@@ -1069,3 +1069,58 @@ func TestParseSwitch(t *testing.T) {
 		t.Errorf("on: error %v should name the variable", err)
 	}
 }
+
+func TestKI42HardExpiryAndRecovery(t *testing.T) {
+	t.Parallel()
+	is := newTestIssuer(t, newFakeClock())
+	h := newTestGate(t, is, true).protect(reachedHandler())
+	check := func(want int) {
+		t.Helper()
+		res := callGate(t, h, "Bearer "+is.mint(t, mintOpts{}))
+		if res.code != want || res.reached != (want == 200) {
+			t.Fatalf("status %d reached %t, want %d", res.code, res.reached, want)
+		}
+	}
+	check(200)
+	is.setDown(true)
+	is.clock.Advance(jwksMaxAge + 14*time.Minute)
+	check(200)
+	is.clock.Advance(time.Minute)
+	check(503)
+	check(503)
+	is.setDown(false)
+	is.clock.Advance(jwksMinRefresh)
+	check(200)
+}
+
+func TestKI07DiscoveryRejectsOtherHTTPSOrigin(t *testing.T) {
+	t.Parallel()
+	is := newTestIssuer(t, newFakeClock())
+	is.configure(func(is *testIssuer) { is.jwksURI = "https://keys.example.invalid/jwks" })
+	v := newTestVerifier(t, is, testOAuthConfig(is))
+	if _, err := v.keys.discoverJWKS(context.Background()); err == nil {
+		t.Fatal("accepted a different JWKS origin")
+	}
+}
+
+func TestKI07HTTPSOrigins(t *testing.T) {
+	issuer, err := parseHTTPSURL("issuer", "https://Auth.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		uri  string
+		want bool
+	}{
+		{"https://auth.example:443/jwks", true}, {"https://auth.example/jwks", true},
+		{"https://auth.example:8443/jwks", false}, {"https://keys.example/jwks", false},
+	} {
+		keys, err := parseHTTPSURL("keys", test.uri)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if sameHTTPSOrigin(issuer, keys) != test.want {
+			t.Errorf("unexpected origin comparison for %s", test.uri)
+		}
+	}
+}

@@ -2,11 +2,11 @@ module github.com/pachamaker/things-cloud-mcp
 
 go 1.25.0
 
-toolchain go1.26.11
+toolchain go1.26.12
 
 require (
 	github.com/arthursoares/things-cloud-sdk v0.6.0
-	github.com/go-jose/go-jose/v4 v4.1.5
+	github.com/go-jose/go-jose/v4 v4.1.6
 	github.com/google/uuid v1.6.0
 	github.com/mark3labs/mcp-go v0.44.0
 )

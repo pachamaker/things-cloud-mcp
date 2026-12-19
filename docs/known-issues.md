@@ -75,7 +75,7 @@ to `main` at `8d25067`. The native Things client's response to the write integri
 cases has not been verified.
 
 ### KI-39 · Edits can create a cycle in the task hierarchy
-- **Status:** open (P1) · **Evidence:** a local test saw an edit send a task's own ID
+- **Status:** fixed locally (TestKI39ParentChain) · **Evidence:** a local test saw an edit send a task's own ID
   as its parent. `checkRefs` checks the proposed parent's type and state without
   checking ancestry (`server/preconditions.go`, `server/write.go` `editTask`).
 - **Proposed fix:** reject a proposed parent that is the target itself or one of its
@@ -85,7 +85,7 @@ cases has not been verified.
   commits. A valid move to an unrelated parent still succeeds.
 
 ### KI-40 · A write conflict can replay a stale payload
-- **Status:** open (P1) · **Evidence:** a local test changed a referenced object between
+- **Status:** fixed locally (checked ancestor, no blind replay; fakecloud conflict test) · **Evidence:** a local test changed a referenced object between
   attempts. `historyWrite` retried the original payload at a newer ancestor index
   without rerunning its preconditions (`server/write.go`).
 - **Proposed fix:** return an actionable conflict after the first `409`. The caller
@@ -97,7 +97,7 @@ cases has not been verified.
   Update the sandbox test that currently expects an automatic retry.
 
 ### KI-41 · MCP POST bodies have no application size limit
-- **Status:** open (P1) · **Evidence:** a local test with a read token sent an oversized
+- **Status:** fixed locally (1 MiB, TestKI41RequestLimit) · **Evidence:** a local test with a read token sent an oversized
   body without `Content-Length`. The MCP library read it in full (`server/main.go`
   `newRouter`, `mcp-go` v0.44.0 `server/streamable_http.go`). With no upstream limit,
   large concurrent requests can exhaust memory.
@@ -107,7 +107,7 @@ cases has not been verified.
   `413`. Normal MCP tool calls continue to work.
 
 ### KI-42 · Cached signing keys have no hard expiry during issuer outages
-- **Status:** open (P2) · **Evidence:** a fake clock and unavailable issuer showed that
+- **Status:** fixed locally (60 min refresh + 15 min grace, TestKI42HardExpiryAndRecovery) · **Evidence:** a fake clock and unavailable issuer showed that
   `jwksCache.lookup` still accepted an otherwise valid token with keys last fetched
   24 hours earlier (`server/auth.go`). This extends the time a compromised signing
   key can be used during an outage. JWT expiration checks still apply.
@@ -714,8 +714,8 @@ cases has not been verified.
 
 | ID | Issue | Where |
 |---|---|---|
-| KI-18 | N+1 queries: every list loads each task + tags separately; since the SDK migration every view loads all open to-dos | SDK `sync/state.go` (`scanTaskUUIDs`), `server/readmodel.go` |
-| KI-19 | `things_search_tasks` has no limit and scans all tasks in Go. Bounded reads implemented under [ADR-0008](adr/0008-bounded-mcp-reads.md), pending the next major release. [Verification and migration](testing/bounded-mcp-reads.md). | `server/mcp.go:666` |
+| KI-18 | Production collection pages fetch summary fields and tags in two batches regardless of page size. SDK detail reads are unchanged. | `server/sql_page.go` |
+| KI-19 | Unicode search checks candidate count and byte limits before matching. Collection calls have admission limits and SQL cancellation. See [ADR-0008](adr/0008-bounded-mcp-reads.md). | `server/sql_page.go`, `server/mcp_reads.go` |
 | KI-20 | Change detection calls `time.Now()` directly (non-deterministic tests) | SDK `sync/detect.go`; not used by the server |
 | KI-21 | Retry classification by substring of the error text — fixed for syncs by the SDK (typed `*HTTPError`); write 409 detection is a suffix match until the SDK types `History.Write` errors (spike report §4 B2) | `server/write.go` `isConflictError` |
 | KI-22 | `Host` header set manually and misleadingly | SDK `client.go:117` |
@@ -824,8 +824,8 @@ cases has not been verified.
   write half of arthursoares#37 does not affect it.
 
 ### KI-45 · MCP cannot create or move a to-do under a heading
-- **Status:** local implementation with offline tests; native protocol evidence and
-  sandbox/client verification pending. Not release-ready.
+- **Status:** production refuses assignment on create and edit. The test-only encoder
+  still requires native protocol evidence and sandbox/client verification.
 - **Request (2026-11-21):** add `heading` to create/edit; preserve dates, tags and
   notes on moves; do not touch the owner's account.
 - **Cause:** the MCP schema, request structs and handlers omit `heading`; `project`
@@ -877,7 +877,7 @@ cases has not been verified.
   deletion and guarded root project moves use verified write fields. Candidate
   reorder, rename, heading transfer and guarded heading-create encoders run
   only under fake-cloud tests. A captured native create includes `rr: null`.
-  Guarded creation omits `rr` per repository rules and still needs verified
+  Guarded creation uses a separate ledger format without `rr` and still needs verified
   evidence for that shape. No native capture establishes the other candidate
   write shapes.
 

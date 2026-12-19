@@ -105,7 +105,7 @@ adduser deploy && usermod -aG sudo,docker deploy
 `things-mcp` runs the release image `ghcr.io/pachamaker/things-cloud-mcp:<tag>`, built
 for linux/amd64 and linux/arm64 by `.github/workflows/release.yml` when the owner pushes
 a `v*` tag, after the CI checks pass. Each release is tagged `vX.Y.Z` and
-`sha-<short commit>`; there is no `latest`, so pin an exact tag, optionally with its
+`sha-<short commit>`; there is no `latest`, so pin an exact tag **and** its multi-platform index
 digest from `docker buildx imagetools inspect ghcr.io/pachamaker/things-cloud-mcp:<tag>`.
 
 What is inside (KI-16):
@@ -285,6 +285,12 @@ signing keys using the public issuer URL. If it cannot reach the issuer,
 check DNS, TLS and the VPS firewall. After changing `secrets/things.env`, run
 `docker compose up -d --force-recreate things-mcp` to load the new values.
 
+The MCP endpoint accepts POST bodies up to 1 MiB, including chunked requests.
+The server allows 5 seconds for headers and 30 seconds for the complete request,
+with no global write timeout on streaming responses. Set proxy limits accordingly.
+Host the JWKS on the same HTTPS origin as the issuer. The server refuses redirects
+and returns HTTP 503 after 75 minutes without a successful signing-key refresh.
+
 What the server accepts: a JWT signed with a key from Pocket ID's JWKS (asymmetric
 algorithms only), header `typ` `at+jwt`, `iss` = `OAUTH_ISSUER`, `aud` containing
 `MCP_PUBLIC_URL`, not expired (one minute leeway), `sub` = `OAUTH_ALLOWED_SUBJECT`, and the
@@ -379,15 +385,26 @@ former `/api/*` routes. Migrate direct REST callers to MCP before upgrading.
 Upgrading from a version before KI-07: the server refuses to start until the OAuth
 settings from §4 are in `secrets/things.env`, and while `API_KEY` is still set.
 
-Set the new tag in `compose.yaml` (`image: ghcr.io/pachamaker/things-cloud-mcp:<tag>`),
-then:
+For each image, inspect the publisher's tag with `docker buildx imagetools inspect <image>:<tag>`.
+Check linux/amd64 and linux/arm64, compare the index digest with the publisher's
+release output and review the source revision. Stop on any mismatch. For this
+server, match the tag's commit to a successful release workflow and the pushed
+manifest digest in its Image job. The example retains v2.0.1 at f48a901
+([release build](https://github.com/pachamaker/things-cloud-mcp/actions/runs/42500154394)).
+Registry digest checks alone do not authenticate the publisher.
+
+Save the previous full image references. Update tag and digest together in
+`compose.yaml` (`image: ghcr.io/pachamaker/things-cloud-mcp:<tag>@sha256:<index>`).
+Check `docker compose config --no-env-resolution --images` before pulling.
+CI validates the example references offline in `tests/test_deployment_images.py`.
+Then run
 
 ```bash
 cd /opt/things-mcp && docker compose pull things-mcp && docker compose up -d
 docker compose logs --since 5m things-mcp
 ```
 
-Rolling back is the same with the previous tag. If the older version cannot open a
+Rolling back is the same with the previous tag and digest. If the older version cannot open a
 cache that a newer one migrated, remove the `things-data` volume: it is a disposable
 cache, and the next start performs a full sync.
 
@@ -398,7 +415,7 @@ start of the new image (the volume name carries the Compose project prefix):
 
 ```bash
 docker compose stop things-mcp
-docker run --rm -v things-mcp_things-data:/data alpine:3.24 sh -c 'chown -R 65532:65532 /data && chmod 700 /data'
+docker run --rm -v things-mcp_things-data:/data alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf sh -c 'chown -R 65532:65532 /data && chmod 700 /data'
 ```
 
 The cache is disposable, so removing the volume instead works too; the next start

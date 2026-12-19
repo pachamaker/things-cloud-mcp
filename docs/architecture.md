@@ -125,7 +125,8 @@ copy this repo used to carry: `docs/2026-10-10-upstream-sdk-spike.md` §3–§4.
 | `server/mcp.go` | MCP tool registry and read handlers, output formatting | `mark3labs/mcp-go` v0.44, Streamable HTTP, stateless |
 | `server/write.go`, `server/preconditions.go` | Common write commands, wire payload builders, ID generator and validation | `historyMu` serialises writes. Preconditions use a synced mirror and reject recurrence writes. |
 | `server/task_cancel.go`, `server/project_area_move.go`, `server/project_triage*.go` | Cancellation, project Area moves and guarded project organisation | Checked-ancestor writes and read-back where supported. Guarded operations require version and request IDs. |
-| `server/readmodel.go` | Read model over SDK `State`: pagination, open-list filtering (canceled excluded), completed range | Loads full lists, then pages in Go (KI-18) |
+| `server/sql_page.go` | SQLite collection pages, inherited Trash, catalog projections and Unicode search | Uses read-only access to the pinned SDK schema under the sync gate (ADR-0008) |
+| `server/readmodel.go` | SDK detail reads and reference behavior for lists | The parity suite compares SQL selection with this model |
 | `server/views.go` | View classifier (Inbox/Today/Anytime/Someday/Upcoming, This Evening) over `State.AllTasks` | Compares civil dates against the owner's day; reads `dds` and `sb`, not `tir` (KI-02) |
 | `server/today.go` | `THINGS_TIMEZONE` parsing, `ownerToday()` | Global `ownerZone`, set once in `main` |
 | `domain/civil` | Civil date, clock, owner's "today", wire encoding of day values, zone loading (ADR-0003) | Pure; embeds `time/tzdata` |
@@ -157,9 +158,11 @@ sequenceDiagram
       S->>D: apply each batch and its cursor (one transaction per batch)
     end
   end
-  M->>D: State.AllTasks
-  D-->>M: rows (+1 query per task for tags)
-  M->>M: classify (server/views.go), drop canceled, paginate
+  M->>D: Count visible matches and select ordered page IDs
+  D-->>M: Total and selected IDs
+  M->>D: SDK details for selected tasks
+  D-->>M: Page rows and tags
+  M->>M: Release gate and fit summaries to response budget
   M-->>A: JSON text
 ```
 
@@ -201,8 +204,8 @@ sequenceDiagram
   end
 ```
 
-Write semantics depend on the command. Ordinary `historyWrite` commands can
-retry once on a stale ancestor and refresh the mirror on a best-effort basis.
+Write semantics depend on the command. Ordinary `historyWrite` commands commit at the checked cursor,
+refuse stale writes without retrying and refresh the mirror on a best-effort basis.
 Guarded operations such as cancellation and project Area moves bind the commit
 to the checked history cursor, report conflicts and verify the resulting
 state. The Things Cloud history is authoritative. SQLite is a rebuildable mirror.

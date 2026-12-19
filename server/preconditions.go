@@ -27,24 +27,21 @@ type mirrorLookup interface {
 	ChecklistItems(taskUUID string) ([]*things.CheckListItem, error)
 }
 
-// writeMirror syncs and returns the mirror the preconditions check, so a
-// write is judged against the account as it is now, not as of the last read.
-// Tests replace it.
-var writeMirror = func() (mirrorLookup, error) {
-	if err := syncForWrite(); err != nil {
-		return nil, fmt.Errorf("sync before write failed: %w", err)
+// Keep the preconditions and their ancestor in one sync-gate snapshot (KI-40).
+var writeMirror = func(check func(mirrorLookup) error) (mirrorIdentity, error) {
+	var id mirrorIdentity
+	if _, err := mirror.SyncNowForWrite(); err != nil {
+		return id, fmt.Errorf("sync before write failed: %w", err)
 	}
-	return mirrorState(), nil
-}
-
-// precheck runs one write's preconditions against a fresh mirror before any
-// byte is sent (ADR-0004 §3).
-func precheck(check func(mirrorLookup) error) error {
-	m, err := writeMirror()
-	if err != nil {
-		return err
-	}
-	return check(m)
+	err := mirror.withRead(func(r readModel, s readRevisionState) error {
+		m, ok := r.mirror.(mirrorLookup)
+		if !ok {
+			return fmt.Errorf("write mirror unavailable")
+		}
+		id = s.Identity
+		return check(m)
+	})
+	return id, err
 }
 
 func taskTypeName(t things.TaskType) string {
@@ -301,6 +298,8 @@ func checkChecklistStatus(m mirrorLookup, uuid string, want things.TaskStatus) e
 	return nil
 }
 
+var allowHeadingAssignment bool // Set only by isolated encoder tests.
+
 // resolveHeadingProject checks the complete destination, including its owning
 // project. Existing edit fields are left alone unless explicitly requested.
 func resolveHeadingProject(m mirrorLookup, heading, project, parentTask, area string) (string, error) {
@@ -337,5 +336,35 @@ func resolveHeadingProject(m mirrorLookup, heading, project, parentTask, area st
 	if project != "" && project != owner {
 		return "", invalidInputf("heading %s belongs to project %s, not project %s", heading, owner, project)
 	}
+	if !allowHeadingAssignment && !triageCandidateWrites {
+		return "", invalidInputf("heading assignment is unavailable pending native protocol verification (KI-45); use Things")
+	}
 	return owner, nil
+}
+
+// KI-39: pr is a single parent. Reject ambiguous or broken chains rather than
+// certifying a move against only part of the ancestry.
+func checkAncestry(m taskLookup, target, parent string) error {
+	seen := map[string]bool{target: true}
+	for parent != "" {
+		if seen[parent] {
+			return invalidInputf("parent_task would create or join a cycle (KI-39)")
+		}
+		seen[parent] = true
+		item, err := m.Task(parent)
+		if err != nil {
+			return fmt.Errorf("check parent ancestry: %w", err)
+		}
+		if item == nil || item.InTrash || len(item.ParentTaskIDs) > 1 {
+			return invalidInputf("cannot verify parent_task ancestry (KI-39)")
+		}
+		if len(item.ParentTaskIDs) == 0 {
+			return nil
+		}
+		parent = item.ParentTaskIDs[0]
+		if parent == "" {
+			return invalidInputf("empty parent reference (KI-39)")
+		}
+	}
+	return nil
 }

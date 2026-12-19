@@ -191,56 +191,56 @@ func todayNote() string {
 // Read tool handlers
 // ---------------------------------------------------------------------------
 
-func mcpListToday(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	return mcpReadCollection("things_list_today", req)
+func mcpListToday(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return mcpReadCollection(ctx, "things_list_today", req)
 }
 
-func mcpListAnytime(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	return mcpReadCollection("things_list_anytime", req)
+func mcpListAnytime(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return mcpReadCollection(ctx, "things_list_anytime", req)
 }
 
-func mcpListInbox(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	return mcpReadCollection("things_list_inbox", req)
+func mcpListInbox(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return mcpReadCollection(ctx, "things_list_inbox", req)
 }
 
-func mcpListSomeday(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	return mcpReadCollection("things_list_someday", req)
+func mcpListSomeday(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return mcpReadCollection(ctx, "things_list_someday", req)
 }
 
-func mcpListUpcoming(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	return mcpReadCollection("things_list_upcoming", req)
+func mcpListUpcoming(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return mcpReadCollection(ctx, "things_list_upcoming", req)
 }
 
-func mcpListProjects(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	return mcpReadCollection("things_list_projects", req)
+func mcpListProjects(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return mcpReadCollection(ctx, "things_list_projects", req)
 }
 
-func mcpListAreas(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	return mcpReadCollection("things_list_areas", req)
+func mcpListAreas(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return mcpReadCollection(ctx, "things_list_areas", req)
 }
 
-func mcpListTags(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	return mcpReadCollection("things_list_tags", req)
+func mcpListTags(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return mcpReadCollection(ctx, "things_list_tags", req)
 }
 
-func mcpListAllTasks(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	return mcpReadCollection("things_list_all_tasks", req)
+func mcpListAllTasks(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return mcpReadCollection(ctx, "things_list_all_tasks", req)
 }
 
-func mcpListProjectTasks(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	return mcpReadCollection("things_list_project_tasks", req)
+func mcpListProjectTasks(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return mcpReadCollection(ctx, "things_list_project_tasks", req)
 }
 
-func mcpListAreaTasks(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	return mcpReadCollection("things_list_area_tasks", req)
+func mcpListAreaTasks(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return mcpReadCollection(ctx, "things_list_area_tasks", req)
 }
 
-func mcpListCompleted(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	return mcpReadCollection("things_list_completed", req)
+func mcpListCompleted(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return mcpReadCollection(ctx, "things_list_completed", req)
 }
 
-func mcpListChecklistItems(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	return mcpReadCollection("things_list_checklist_items", req)
+func mcpListChecklistItems(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return mcpReadCollection(ctx, "things_list_checklist_items", req)
 }
 
 func mcpGetTask(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -466,8 +466,8 @@ func mcpCreateProject(_ context.Context, req mcp.CallToolRequest) (*mcp.CallTool
 // Search handler
 // ---------------------------------------------------------------------------
 
-func mcpSearchTasks(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	return mcpReadCollection("things_search_tasks", req)
+func mcpSearchTasks(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return mcpReadCollection(ctx, "things_search_tasks", req)
 }
 
 // ---------------------------------------------------------------------------
@@ -797,7 +797,7 @@ func newMCPHandler(writes bool) http.Handler {
 			mcp.Description("Project UUID to add the task to"),
 		),
 		mcp.WithString("heading",
-			mcp.Description("Heading UUID. Its project is inferred; an explicit project must match. Cannot be combined with parent_task or area. Moving an existing task preserves dates, tags, and notes unless explicitly changed. To leave a heading, move to a project without heading."),
+			mcp.Description("Reserved. Assigning a heading is disabled pending native protocol verification (KI-45). Omit this field."),
 		),
 		mcp.WithString("parent_task",
 			mcp.Description("Parent task UUID to create this as a subtask — a full nested task with its own dates, tags, and notes. For simple checkboxes within a task, use things_create_checklist_item instead. Takes precedence over project."),
@@ -842,7 +842,7 @@ func newMCPHandler(writes bool) http.Handler {
 			mcp.Description("New project UUID"),
 		),
 		mcp.WithString("heading",
-			mcp.Description("Heading UUID. Its project is inferred; an explicit project must match. Cannot be combined with parent_task or area. Moving an existing task preserves dates, tags, and notes unless explicitly changed. To leave a heading, move to a project without heading."),
+			mcp.Description("Reserved. Assigning a heading is disabled pending native protocol verification (KI-45). Omit this field."),
 		),
 		mcp.WithString("parent_task",
 			mcp.Description("Move task under a parent task (make it a subtask). Takes precedence over project."),
@@ -946,7 +946,7 @@ func newMCPHandler(writes bool) http.Handler {
 			mcp.Description("Heading title"),
 		),
 		mcp.WithString("project",
-			mcp.Description("Project UUID to add the heading to"),
+			mcp.Required(), mcp.Description("Project UUID to add the heading to"),
 		),
 		mcp.WithString("request_id", mcp.Description("Stable ID for a guarded create. Reuse it after a timeout.")),
 		mcp.WithString("expected_version", mcp.Description("Project list revision, required with request_id.")),
@@ -984,11 +984,11 @@ func newMCPHandler(writes bool) http.Handler {
 	// --- Search tools ---
 
 	addRead(mcp.NewTool("things_search_tasks",
-		mcp.WithDescription("Search for tasks by title or note content (case-insensitive substring match)"),
+		mcp.WithDescription("Search titles and notes by case-insensitive substring. On search_budget_exceeded, narrow scope or use filtered lists."),
 		mcp.WithReadOnlyHintAnnotation(true),
 		mcp.WithString("query",
 			mcp.Required(),
-			mcp.Description("Text to search for in task titles and notes"),
+			mcp.Description("Text to search for in task titles and notes, up to 4096 UTF-8 bytes"),
 		),
 	), mcpSearchTasks)
 

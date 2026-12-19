@@ -3,7 +3,24 @@
 ## Status
 
 Accepted (2026-11-14). Owner approved the contract and proposed limits.
-Implementation planning is authorized. Implementation has not started.
+Implemented. The security follow-up selects page IDs in the read-only SQLite
+mirror under the sync gate, using the same cursor as the revision. Two batch queries load
+summary fields and tags for the page. Catalogs use SQL projections. Project pages
+include visible heading IDs and titles up to the envelope budget.
+
+The server admits four collection calls at once, including calls waiting for sync.
+Additional calls receive `read_busy`. Before Unicode matching, SQLite checks up to
+20,001 candidates and their byte lengths without transferring notes to Go.
+More than 20,000 eligible tasks or 16 MiB of combined title and note text
+returns `search_budget_exceeded` without a partial page. The query limit is
+4,096 UTF-8 bytes before case conversion. These initial limits keep the
+10,001-task regression fixture searchable and bound work independently of
+page size. They are engineering limits without production load measurements.
+Exact counts, sorting, inherited Trash and Unicode matching can still scan rows.
+A 10-second query deadline or request cancellation interrupts SQL and stops further hydration, but cannot interrupt an
+already running shared SDK sync. Rendering happens after the gate is released.
+Keep the SQL predicates aligned with the pinned SDK schema and the Go classifier
+(`TestKI19SQLiteMatchesReadModel`).
 Addresses KI-19 and the unbounded task-list output documented below.
 Baseline inspected: `a7a205e` (`v3.0.0`). No production measurements were run
 while preparing this proposal.
