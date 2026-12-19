@@ -32,6 +32,10 @@ func TestSandboxHeadingE2E(t *testing.T) {
 	if err := headingCaptureCheck(); err != nil {
 		t.Fatalf("KI-45: obtain/review capture-heading artifact before live heading writes: %v", err)
 	}
+	// Exercise only the assignment encoder after the evidence check above.
+	previous := allowHeadingAssignment
+	allowHeadingAssignment = true
+	t.Cleanup(func() { allowHeadingAssignment = previous })
 	h := startSandboxHarness(t, harnessRun)
 	t.Cleanup(func() { h.cleanupRun(t) })
 	title := func(s string) string { return h.prefix + s }

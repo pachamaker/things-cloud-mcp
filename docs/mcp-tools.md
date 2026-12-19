@@ -190,6 +190,5 @@ The real Cloud writer currently supports guarded moves into a project without
 a heading and guarded trash of an empty heading. Changing order, renaming a
 heading, transferring tasks as part of heading deletion, guarded heading
 assignment, and guarded heading creation return a protocol limitation until
-their specific write shapes are validated. The existing unguarded heading
-assignment retains its KI-45 limitation. The test binary exercises candidate
+their specific write shapes are validated. Unguarded heading assignment is also refused (KI-45). The test binary exercises candidate
 encoders against in-memory fake Cloud. No setting enables them in the server.

@@ -298,6 +298,8 @@ func checkChecklistStatus(m mirrorLookup, uuid string, want things.TaskStatus) e
 	return nil
 }
 
+var allowHeadingAssignment bool // Set only by isolated encoder tests.
+
 // resolveHeadingProject checks the complete destination, including its owning
 // project. Existing edit fields are left alone unless explicitly requested.
 func resolveHeadingProject(m mirrorLookup, heading, project, parentTask, area string) (string, error) {
@@ -334,7 +336,7 @@ func resolveHeadingProject(m mirrorLookup, heading, project, parentTask, area st
 	if project != "" && project != owner {
 		return "", invalidInputf("heading %s belongs to project %s, not project %s", heading, owner, project)
 	}
-	if !triageCandidateWrites {
+	if !allowHeadingAssignment && !triageCandidateWrites {
 		return "", invalidInputf("heading assignment is unavailable pending native protocol verification (KI-45); use Things")
 	}
 	return owner, nil

@@ -824,8 +824,8 @@ cases has not been verified.
   write half of arthursoares#37 does not affect it.
 
 ### KI-45 · MCP cannot create or move a to-do under a heading
-- **Status:** local implementation with offline tests; native protocol evidence and
-  sandbox/client verification pending. Not release-ready.
+- **Status:** production refuses assignment on create and edit. The test-only encoder
+  still requires native protocol evidence and sandbox/client verification.
 - **Request (2026-11-21):** add `heading` to create/edit; preserve dates, tags and
   notes on moves; do not touch the owner's account.
 - **Cause:** the MCP schema, request structs and handlers omit `heading`; `project`

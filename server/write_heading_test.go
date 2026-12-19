@@ -20,9 +20,9 @@ import (
 // not a native-client capture or a Things Cloud round trip.
 func interceptHeadingWrite(t *testing.T, tasks map[string]*things.Task, call func() error) map[string]json.RawMessage {
 	t.Helper()
-	oldCandidate := triageCandidateWrites
-	triageCandidateWrites = true
-	t.Cleanup(func() { triageCandidateWrites = oldCandidate })
+	oldCandidate := allowHeadingAssignment
+	allowHeadingAssignment = true
+	t.Cleanup(func() { allowHeadingAssignment = oldCandidate })
 	oldTransport, oldMirror, oldHistory := http.DefaultTransport, writeMirror, history
 	t.Cleanup(func() { http.DefaultTransport, writeMirror, history = oldTransport, oldMirror, oldHistory })
 	writeMirror = fixedWriteMirror(fakeMirror{tasks: tasks})
