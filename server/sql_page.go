@@ -319,7 +319,9 @@ func catalogWindow(ctx context.Context, db *sql.DB, q readQuery, p pageOptions) 
 // empty. Once the raw metadata exceeds the envelope budget the encoder will
 // reject the whole page, so there is no need to read more rows or full titles.
 func projectMetadata(ctx context.Context, db pageDB, project string) ([]*things.Task, error) {
-	rows, err := db.QueryContext(ctx, hiddenTasks+`SELECT uuid,substr(title,1,?) FROM tasks
+	// SQLite text substr stops at NUL. Slice bytes like task titles and
+	// preserve empty titles, for which a zero-length blob may scan as NULL.
+	rows, err := db.QueryContext(ctx, hiddenTasks+`SELECT uuid,coalesce(substr(CAST(title AS BLOB),1,?), '') FROM tasks
  WHERE deleted=0 AND type=2 AND project_uuid=? AND uuid NOT IN (SELECT uuid FROM hidden)
  ORDER BY "index",uuid`, maxReadBytes+1, project)
 	if err != nil {

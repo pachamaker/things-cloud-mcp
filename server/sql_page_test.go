@@ -139,14 +139,18 @@ func TestKI19BoundProjectMetadata(t *testing.T) {
 	}
 	defer db.Close()
 	_, err = db.Exec(`INSERT INTO tasks(uuid,type,project_uuid,title,recurrence_ids) VALUES
- ('h',2,'p','Visible','invalid'),('big',2,'huge',printf('%30000s','x'),NULL)`)
+ ('h',2,'p','A'||char(0)||'B','invalid'),('big',2,'huge',printf('%30000s','x'),NULL);
+ INSERT INTO tasks(uuid,type,heading_uuid,title) VALUES('child',0,'h','Child')`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var p readPage[taskSummaryOutput]
 	readJSON(t, registeredRead(t, "things_list_project_tasks", map[string]any{"project_uuid": "p"}), &p)
-	if p.Headings == nil || len(*p.Headings) != 1 || (*p.Headings)[0].Title != "Visible" {
-		t.Fatal("heading metadata did not use a bounded projection")
+	if p.Headings == nil || len(*p.Headings) != 1 || (*p.Headings)[0].Title != "A\x00B" {
+		t.Fatalf("expected full heading including NUL, got %+v", p.Headings)
+	}
+	if len(p.Items) != 1 || p.Items[0].HeadingTitle != "A\x00B" {
+		t.Fatalf("unexpected heading on task: %+v", p.Items)
 	}
 	res := registeredRead(t, "things_list_project_tasks", map[string]any{"project_uuid": "huge"})
 	var failure struct{ Error struct{ Code, Field string } }
