@@ -188,13 +188,16 @@ func mcpReadCollection(ctx context.Context, tool string, req mcp.CallToolRequest
 		if e != nil {
 			return e
 		}
-		if _, ok := r.mirror.(*sync.State); ok && (tool == "things_list_tags" || tool == "things_list_areas" || tool == "things_list_checklist_items") {
+		queryCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		_, sqliteMirror := r.mirror.(*sync.State)
+		if sqliteMirror && (tool == "things_list_tags" || tool == "things_list_areas" || tool == "things_list_checklist_items") {
 			db, err := openPageDB(mirrorDB.path)
 			if err != nil {
 				return err
 			}
 			defer db.Close()
-			items, total, err := catalogWindow(ctx, db, q, opts)
+			items, total, err := catalogWindow(queryCtx, db, q, opts)
 			if err != nil {
 				return err
 			}
@@ -253,13 +256,13 @@ func mcpReadCollection(ctx context.Context, tool string, req mcp.CallToolRequest
 		default:
 			var tasks, headings []*things.Task
 			var total int
-			if _, ok := r.mirror.(*sync.State); ok {
+			if sqliteMirror {
 				db, err := openPageDB(mirrorDB.path)
 				if err != nil {
 					return err
 				}
 				defer db.Close()
-				tasks, headings, total, e = taskWindow(ctx, db, r, q, s.Today, opts)
+				tasks, headings, total, e = taskWindow(queryCtx, db, r, q, s.Today, opts)
 			} else {
 				tasks, headings, e = readTaskSelection(r, q, s.Today)
 				total = len(tasks)
@@ -270,7 +273,9 @@ func mcpReadCollection(ctx context.Context, tool string, req mcp.CallToolRequest
 			}
 			var headingPages [][]areaOutput
 			if tool == "things_list_project_tasks" {
-				headings, e = r.withoutInheritedTrash(headings)
+				if !sqliteMirror {
+					headings, e = r.withoutInheritedTrash(headings)
+				}
 				if e != nil {
 					return e
 				}

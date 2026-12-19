@@ -73,11 +73,10 @@ func taskWindow(ctx context.Context, db *sql.DB, r readModel, q readQuery, today
 		}
 	case "things_list_project_tasks":
 		id := q.Filters["project_uuid"]
-		headings, err = r.mirror.HeadingsInProject(id, allTriageItems)
+		headings, err = projectMetadata(ctx, db, id)
 		if err != nil {
 			return nil, nil, 0, err
 		}
-		orderReadTasks(headings)
 		from += " LEFT JOIN tasks h ON h.uuid=t.heading_uuid AND h.type=2 AND h.deleted=0 AND h.project_uuid=?"
 		filter = "(t.project_uuid=? OR h.uuid IS NOT NULL)"
 		args = append(args, id, id)
@@ -214,4 +213,31 @@ func catalogWindow(ctx context.Context, db *sql.DB, q readQuery, p pageOptions) 
 		}
 	}
 	return items, total, rows.Err()
+}
+
+// Project pages include every visible heading, even when the task page is
+// empty. Once the raw metadata exceeds the envelope budget the encoder will
+// reject the whole page, so there is no need to read more rows or full titles.
+func projectMetadata(ctx context.Context, db *sql.DB, project string) ([]*things.Task, error) {
+	rows, err := db.QueryContext(ctx, hiddenTasks+`SELECT uuid,substr(title,1,?) FROM tasks
+ WHERE deleted=0 AND type=2 AND project_uuid=? AND uuid NOT IN (SELECT uuid FROM hidden)
+ ORDER BY "index",uuid`, maxReadBytes+1, project)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*things.Task
+	size := 0
+	for rows.Next() {
+		h := &things.Task{Type: things.TaskTypeHeading, ParentTaskIDs: []string{project}}
+		if err := rows.Scan(&h.UUID, &h.Title); err != nil {
+			return nil, err
+		}
+		out = append(out, h)
+		size += len(h.UUID) + len(h.Title)
+		if size > maxReadBytes {
+			break
+		}
+	}
+	return out, rows.Err()
 }

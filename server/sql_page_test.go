@@ -105,3 +105,30 @@ func TestKI19CanceledSelectionReleasesConnection(t *testing.T) {
 		t.Fatal("canceled query retained its connection")
 	}
 }
+
+func TestKI19BoundProjectMetadata(t *testing.T) {
+	c := newKI28Cloud()
+	c.addTask(ki28KeyA, "First")
+	startKI28Server(t, c).mustConnect()
+	db, err := sql.Open("sqlite", mirrorDB.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	_, err = db.Exec(`INSERT INTO tasks(uuid,type,project_uuid,title,recurrence_ids) VALUES
+ ('h',2,'p','Visible','invalid'),('big',2,'huge',printf('%30000s','x'),NULL)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var p readPage[taskSummaryOutput]
+	readJSON(t, registeredRead(t, "things_list_project_tasks", map[string]any{"project_uuid": "p"}), &p)
+	if p.Headings == nil || len(*p.Headings) != 1 || (*p.Headings)[0].Title != "Visible" {
+		t.Fatal("heading metadata did not use a bounded projection")
+	}
+	res := registeredRead(t, "things_list_project_tasks", map[string]any{"project_uuid": "huge"})
+	var failure struct{ Error struct{ Code, Field string } }
+	readJSON(t, res, &failure)
+	if !res.IsError || failure.Error.Code != "item_too_large" || failure.Error.Field != "headings" {
+		t.Fatalf("unexpected result: %v", failure)
+	}
+}
