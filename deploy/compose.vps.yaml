@@ -1,6 +1,6 @@
 services:
   caddy:
-    image: caddy:2.11.9-alpine
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     restart: unless-stopped
     ports: ["80:80", "443:443"]
     volumes:
@@ -10,7 +10,7 @@ services:
     networks: [edge]
 
   things-mcp:
-    image: ghcr.io/pachamaker/things-cloud-mcp:v2.0.1
+    image: ghcr.io/pachamaker/things-cloud-mcp:v2.0.1@sha256:a8c7cdd566b62663041a9ab8cabde085fa32a0517483a0f220e6dbb542bb3eda
     restart: unless-stopped
     env_file: ./secrets/things.env
     volumes:
@@ -21,7 +21,7 @@ services:
     # The image brings its own HEALTHCHECK (`things-server healthcheck`).
 
   pocket-id:
-    image: ghcr.io/pocket-id/pocket-id:v2.19.2
+    image: ghcr.io/pocket-id/pocket-id:v2.19.2@sha256:3ee23895d6a3adb5dd5de801a4fd31fc31b960e6dfbea9b5200e33cf477695eb
     restart: unless-stopped
     env_file: ./secrets/pocket-id.env
     environment:
