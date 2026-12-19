@@ -415,7 +415,7 @@ start of the new image (the volume name carries the Compose project prefix):
 
 ```bash
 docker compose stop things-mcp
-docker run --rm -v things-mcp_things-data:/data alpine:3.24 sh -c 'chown -R 65532:65532 /data && chmod 700 /data'
+docker run --rm -v things-mcp_things-data:/data alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf sh -c 'chown -R 65532:65532 /data && chmod 700 /data'
 ```
 
 The cache is disposable, so removing the volume instead works too; the next start
