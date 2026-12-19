@@ -3,7 +3,15 @@
 ## Status
 
 Accepted (2026-11-14). Owner approved the contract and proposed limits.
-Implementation planning is authorized. Implementation has not started.
+Implemented. The security follow-up selects page IDs in the read-only SQLite
+mirror under the sync gate, using the same cursor as the revision. Only selected
+tasks are hydrated through the SDK. Catalogs use SQL projections. Search streams
+titles and notes for Unicode matching. Exact totals, sorting, inherited Trash and
+search may still scan rows. Project pages include all heading metadata. Request
+cancellation interrupts SQL and stops further hydration, but cannot interrupt an
+already running shared SDK sync. Rendering happens after the gate is released.
+Keep the SQL predicates aligned with the pinned SDK schema and the Go classifier
+(`TestKI19SQLiteMatchesReadModel`).
 Addresses KI-19 and the unbounded task-list output documented below.
 Baseline inspected: `a7a205e` (`v3.0.0`). No production measurements were run
 while preparing this proposal.

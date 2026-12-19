@@ -123,7 +123,17 @@ func boundedReadResult(v any) *mcp.CallToolResult {
 }
 
 func encodeCollectionPage[T any](items []T, p pageOptions, revision string, today civil.Date, zone string, headings ...[]areaOutput) *mcp.CallToolResult {
-	page := readPage[T]{Items: make([]T, 0), Total: len(items), Revision: revision, Today: today.String(), Timezone: zone}
+	return encodeWindow(pageSlice(items, p), len(items), p, revision, today, zone, headings...)
+}
+
+func pageSlice[T any](items []T, p pageOptions) []T {
+	start := min(len(items), p.Offset)
+	return items[start : start+min(p.Limit, len(items)-start)]
+}
+
+// The window starts at p.Offset. Total and continuation offsets refer to the full result.
+func encodeWindow[T any](items []T, total int, p pageOptions, revision string, today civil.Date, zone string, headings ...[]areaOutput) *mcp.CallToolResult {
+	page := readPage[T]{Items: make([]T, 0), Total: total, Revision: revision, Today: today.String(), Timezone: zone}
 	if len(headings) > 0 {
 		page.Headings = &headings[0]
 		if b, err := json.Marshal(page); err != nil {
@@ -132,16 +142,15 @@ func encodeCollectionPage[T any](items []T, p pageOptions, revision string, toda
 			return oversizedReadItem(page)
 		}
 	}
-	if p.Offset >= len(items) {
+	if len(items) == 0 {
 		return boundedReadResult(page)
 	}
-	stop := p.Offset + min(p.Limit, len(items)-p.Offset)
-	for i := p.Offset; i < stop; i++ {
+	for i := range items {
 		candidate := page
 		candidate.Items = append(page.Items, items[i])
 		candidate.Returned = len(candidate.Items)
 		next := p.Offset + candidate.Returned
-		candidate.HasMore = next < len(items)
+		candidate.HasMore = next < total
 		candidate.NextOffset = nil
 		candidate.PageLimitedBy = nil
 		if candidate.HasMore {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -166,7 +167,7 @@ func collectionQuery(tool string, req mcp.CallToolRequest) (readQuery, error) {
 	return q, nil
 }
 
-func mcpReadCollection(tool string, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func mcpReadCollection(ctx context.Context, tool string, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	opts, err := parsePageOptions(req)
 	if err != nil {
 		return readError("invalid_arguments", err.Error()), nil
@@ -175,11 +176,30 @@ func mcpReadCollection(tool string, req mcp.CallToolRequest) (*mcp.CallToolResul
 	if err != nil {
 		return readError("invalid_arguments", err.Error()), nil
 	}
+	if err := ctx.Err(); err != nil {
+		return readFailure(err), nil
+	}
 	var render func() *mcp.CallToolResult
 	err = mirror.withRead(func(r readModel, s readRevisionState) error {
+		if e := ctx.Err(); e != nil {
+			return e
+		}
 		rev, e := validateReadRevision(s, q, opts)
 		if e != nil {
 			return e
+		}
+		if _, ok := r.mirror.(*sync.State); ok && (tool == "things_list_tags" || tool == "things_list_areas" || tool == "things_list_checklist_items") {
+			db, err := openPageDB(mirrorDB.path)
+			if err != nil {
+				return err
+			}
+			defer db.Close()
+			items, total, err := catalogWindow(ctx, db, q, opts)
+			if err != nil {
+				return err
+			}
+			render = func() *mcp.CallToolResult { return encodeWindow(items, total, opts, rev, s.Today, s.Timezone) }
+			return nil
 		}
 		switch tool {
 		case "things_list_areas":
@@ -231,7 +251,20 @@ func mcpReadCollection(tool string, req mcp.CallToolRequest) (*mcp.CallToolResul
 			}
 			render = func() *mcp.CallToolResult { return encodeCollectionPage(out, opts, rev, s.Today, s.Timezone) }
 		default:
-			tasks, headings, e := readTaskSelection(r, q, s.Today)
+			var tasks, headings []*things.Task
+			var total int
+			if _, ok := r.mirror.(*sync.State); ok {
+				db, err := openPageDB(mirrorDB.path)
+				if err != nil {
+					return err
+				}
+				defer db.Close()
+				tasks, headings, total, e = taskWindow(ctx, db, r, q, s.Today, opts)
+			} else {
+				tasks, headings, e = readTaskSelection(r, q, s.Today)
+				total = len(tasks)
+				tasks = pageSlice(tasks, opts)
+			}
 			if e != nil {
 				return e
 			}
@@ -249,14 +282,13 @@ func mcpReadCollection(tool string, req mcp.CallToolRequest) (*mcp.CallToolResul
 			}
 			render = func() *mcp.CallToolResult {
 				out := summarizeTasks(tasks, headings, tool, s.Today)
-				// Only inspect/project returned candidates for the expensive encoded-title fallback.
-				end := min(len(out), opts.Offset+min(opts.Limit, max(0, len(out)-opts.Offset)))
-				if opts.Offset < len(out) {
-					for i := opts.Offset; i < end; i++ {
-						out[i] = fitSummaryTitle(out[i], rev, s, headingPages...)
+				for i := range out {
+					if err := ctx.Err(); err != nil {
+						return readFailure(err)
 					}
+					out[i] = fitSummaryTitle(out[i], rev, s, headingPages...)
 				}
-				return encodeCollectionPage(out, opts, rev, s.Today, s.Timezone, headingPages...)
+				return encodeWindow(out, total, opts, rev, s.Today, s.Timezone, headingPages...)
 			}
 
 		}

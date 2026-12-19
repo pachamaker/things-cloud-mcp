@@ -191,56 +191,56 @@ func todayNote() string {
 // Read tool handlers
 // ---------------------------------------------------------------------------
 
-func mcpListToday(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	return mcpReadCollection("things_list_today", req)
+func mcpListToday(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return mcpReadCollection(ctx, "things_list_today", req)
 }
 
-func mcpListAnytime(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	return mcpReadCollection("things_list_anytime", req)
+func mcpListAnytime(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return mcpReadCollection(ctx, "things_list_anytime", req)
 }
 
-func mcpListInbox(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	return mcpReadCollection("things_list_inbox", req)
+func mcpListInbox(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return mcpReadCollection(ctx, "things_list_inbox", req)
 }
 
-func mcpListSomeday(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	return mcpReadCollection("things_list_someday", req)
+func mcpListSomeday(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return mcpReadCollection(ctx, "things_list_someday", req)
 }
 
-func mcpListUpcoming(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	return mcpReadCollection("things_list_upcoming", req)
+func mcpListUpcoming(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return mcpReadCollection(ctx, "things_list_upcoming", req)
 }
 
-func mcpListProjects(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	return mcpReadCollection("things_list_projects", req)
+func mcpListProjects(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return mcpReadCollection(ctx, "things_list_projects", req)
 }
 
-func mcpListAreas(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	return mcpReadCollection("things_list_areas", req)
+func mcpListAreas(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return mcpReadCollection(ctx, "things_list_areas", req)
 }
 
-func mcpListTags(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	return mcpReadCollection("things_list_tags", req)
+func mcpListTags(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return mcpReadCollection(ctx, "things_list_tags", req)
 }
 
-func mcpListAllTasks(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	return mcpReadCollection("things_list_all_tasks", req)
+func mcpListAllTasks(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return mcpReadCollection(ctx, "things_list_all_tasks", req)
 }
 
-func mcpListProjectTasks(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	return mcpReadCollection("things_list_project_tasks", req)
+func mcpListProjectTasks(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return mcpReadCollection(ctx, "things_list_project_tasks", req)
 }
 
-func mcpListAreaTasks(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	return mcpReadCollection("things_list_area_tasks", req)
+func mcpListAreaTasks(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return mcpReadCollection(ctx, "things_list_area_tasks", req)
 }
 
-func mcpListCompleted(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	return mcpReadCollection("things_list_completed", req)
+func mcpListCompleted(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return mcpReadCollection(ctx, "things_list_completed", req)
 }
 
-func mcpListChecklistItems(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	return mcpReadCollection("things_list_checklist_items", req)
+func mcpListChecklistItems(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return mcpReadCollection(ctx, "things_list_checklist_items", req)
 }
 
 func mcpGetTask(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -466,8 +466,8 @@ func mcpCreateProject(_ context.Context, req mcp.CallToolRequest) (*mcp.CallTool
 // Search handler
 // ---------------------------------------------------------------------------
 
-func mcpSearchTasks(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	return mcpReadCollection("things_search_tasks", req)
+func mcpSearchTasks(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return mcpReadCollection(ctx, "things_search_tasks", req)
 }
 
 // ---------------------------------------------------------------------------
