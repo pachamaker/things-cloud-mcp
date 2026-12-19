@@ -612,6 +612,9 @@ func createTask(req CreateTaskRequest) (string, error) {
 		if err := checkRefs(m, taskRefs{Project: req.Project, ParentTask: req.ParentTask, Tags: tg}); err != nil {
 			return err
 		}
+		if err := checkAncestry(m, "", req.ParentTask); err != nil {
+			return err
+		}
 		var err error
 		headingProject, err = resolveHeadingProject(m, req.Heading, req.Project, req.ParentTask, "")
 		return err
@@ -830,6 +833,9 @@ func editTask(req EditTaskRequest) error {
 		wasInInbox = task.Schedule == thingscloud.TaskScheduleInbox
 		hadHeading = len(task.ActionGroupIDs) > 0
 		if err := checkRefs(m, refs); err != nil {
+			return err
+		}
+		if err := checkAncestry(m, req.UUID, req.ParentTask); err != nil {
 			return err
 		}
 		headingProject, err = resolveHeadingProject(m, req.Heading, req.Project, req.ParentTask, req.Area)
@@ -1077,7 +1083,7 @@ func createTag(title, shorthand, parentUUID string) (string, error) {
 }
 
 func createHeading(title, projectUUID string) (string, error) {
-	if err := validateOptionalUUID("project", projectUUID); err != nil {
+	if err := validateUUID("project", projectUUID); err != nil {
 		return "", err
 	}
 	identity, err := writeMirror(func(m mirrorLookup) error { return checkRefs(m, taskRefs{Project: projectUUID}) })

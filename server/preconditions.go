@@ -336,3 +336,30 @@ func resolveHeadingProject(m mirrorLookup, heading, project, parentTask, area st
 	}
 	return owner, nil
 }
+
+// KI-39: pr is a single parent. Reject ambiguous or broken chains rather than
+// certifying a move against only part of the ancestry.
+func checkAncestry(m taskLookup, target, parent string) error {
+	seen := map[string]bool{target: true}
+	for parent != "" {
+		if seen[parent] {
+			return invalidInputf("parent_task would create or join a cycle (KI-39)")
+		}
+		seen[parent] = true
+		item, err := m.Task(parent)
+		if err != nil {
+			return fmt.Errorf("check parent ancestry: %w", err)
+		}
+		if item == nil || item.InTrash || len(item.ParentTaskIDs) > 1 {
+			return invalidInputf("cannot verify parent_task ancestry (KI-39)")
+		}
+		if len(item.ParentTaskIDs) == 0 {
+			return nil
+		}
+		parent = item.ParentTaskIDs[0]
+		if parent == "" {
+			return invalidInputf("empty parent reference (KI-39)")
+		}
+	}
+	return nil
+}

@@ -946,7 +946,7 @@ func newMCPHandler(writes bool) http.Handler {
 			mcp.Description("Heading title"),
 		),
 		mcp.WithString("project",
-			mcp.Description("Project UUID to add the heading to"),
+			mcp.Required(), mcp.Description("Project UUID to add the heading to"),
 		),
 		mcp.WithString("request_id", mcp.Description("Stable ID for a guarded create. Reuse it after a timeout.")),
 		mcp.WithString("expected_version", mcp.Description("Project list revision, required with request_id.")),

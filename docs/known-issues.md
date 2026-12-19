@@ -75,7 +75,7 @@ to `main` at `8d25067`. The native Things client's response to the write integri
 cases has not been verified.
 
 ### KI-39 · Edits can create a cycle in the task hierarchy
-- **Status:** open (P1) · **Evidence:** a local test saw an edit send a task's own ID
+- **Status:** fixed locally (TestKI39ParentChain) · **Evidence:** a local test saw an edit send a task's own ID
   as its parent. `checkRefs` checks the proposed parent's type and state without
   checking ancestry (`server/preconditions.go`, `server/write.go` `editTask`).
 - **Proposed fix:** reject a proposed parent that is the target itself or one of its
