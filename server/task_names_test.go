@@ -98,3 +98,46 @@ func TestTaskNamesFallback(t *testing.T) {
 		t.Fatalf("%+v %v", out, err)
 	}
 }
+
+func TestTaskNamesByteLimitedWalk(t *testing.T) {
+	c := newKI28Cloud()
+	c.addTask(ki28KeyA, "First")
+	startKI28Server(t, c).mustConnect()
+	db, err := sql.Open("sqlite", mirrorDB.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	name := strings.Repeat("Я", 500)
+	_, err = db.Exec(`INSERT INTO tasks(uuid,type,title) VALUES('p',1,?);
+ WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<60)
+ INSERT INTO tasks(uuid,title,project_uuid) SELECT printf('row%03d',i),'walk','p' FROM n`, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := map[string]any{"include_names": true, "limit": 100, "query": "walk"}
+	seen := map[string]bool{}
+	for {
+		var page readPage[taskSummaryOutput]
+		readJSON(t, registeredRead(t, "things_search_tasks", args), &page)
+		if page.Total != 60 || page.Returned == 0 {
+			t.Fatal("missing tasks")
+		}
+		for _, item := range page.Items {
+			if seen[item.UUID] || item.ProjectTitle != name {
+				t.Fatal("duplicate task or missing project name")
+			}
+			seen[item.UUID] = true
+		}
+		if !page.HasMore {
+			break
+		}
+		if page.PageLimitedBy == nil || *page.PageLimitedBy != "bytes" || page.NextOffset == nil || *page.NextOffset != len(seen) {
+			t.Fatal("incorrect byte-limited continuation")
+		}
+		args["offset"], args["revision"] = *page.NextOffset, page.Revision
+	}
+	if len(seen) != 60 {
+		t.Fatalf("received %d tasks", len(seen))
+	}
+}
