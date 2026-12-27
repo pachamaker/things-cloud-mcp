@@ -532,8 +532,15 @@ func mcpDeleteChecklistItem(_ context.Context, req mcp.CallToolRequest) (*mcp.Ca
 // Mount it behind a gate: each request needs an access value in its
 // context, and write tools also need write access (KI-07).
 func newMCPHandler(writes bool) http.Handler {
+	return server.NewStreamableHTTPServer(newMCPServer(writes, "Things Cloud"),
+		server.WithEndpointPath("/mcp"),
+		server.WithStateLess(true),
+	)
+}
+
+func newMCPServer(writes bool, name string) *server.MCPServer {
 	writeTools := map[string]bool{}
-	s := server.NewMCPServer("Things Cloud", version,
+	s := server.NewMCPServer(name, version,
 		server.WithToolFilter(toolFilter(writeTools)),
 		server.WithToolHandlerMiddleware(toolAccess(writeTools)),
 	)
@@ -1037,8 +1044,5 @@ func newMCPHandler(writes bool) http.Handler {
 		),
 	), mcpDeleteChecklistItem)
 
-	return server.NewStreamableHTTPServer(s,
-		server.WithEndpointPath("/mcp"),
-		server.WithStateLess(true),
-	)
+	return s
 }
