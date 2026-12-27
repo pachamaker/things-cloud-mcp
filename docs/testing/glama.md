@@ -32,22 +32,58 @@ reads a project, updates its deadline and verifies the result. A second containe
 must start with a different project and no deadline. This checks local behavior
 only. It cannot establish native Things compatibility or a directory score.
 
+## Glama Admin field guide
+
+[glama.json](../../glama.json) lists the GitHub maintainer according to
+[Glama's metadata format](https://glama.ai/blog/2025-07-08-what-is-glamajson).
+It grants no Things access and configures no build. The dashboard generates
+its own Dockerfile. It cannot directly use the local demo Dockerfile.
+
+[admin.json](../../deploy/glama/admin.json) is a copy-by-field reference for
+[Admin → Dockerfile](https://glama.ai/mcp/servers/pachamaker/things-cloud-mcp/admin/dockerfile).
+Do not paste the whole file into any field. Save the original settings before
+editing. Use these values only for an approved synthetic build test.
+
+| Dashboard field | Value |
+| --- | --- |
+| Base image | `debian:trixie-slim` |
+| Node.js and Python | Leave the dashboard defaults |
+| Build steps | `["sh deploy/glama/build.sh"]` |
+| CMD arguments | `["./things-demo"]` |
+| Environment variables JSON schema | `{"type":"object","properties":{},"additionalProperties":false}` |
+| Placeholder parameters | `{}` |
+| Diagnostic files | Leave blank |
+| Pinned commit SHA | A reviewed commit on the default branch containing both the demo and the build script |
+
+Replace the entire environment schema for this test. The existing required
+`THINGS_USERNAME` and `THINGS_PASSWORD` fields conflict with empty placeholders.
+Never substitute working credentials. The command uses stdio with no HTTP port.
+
+The [build script](../../deploy/glama/build.sh) assumes the repository root is
+the writable working directory during build and the startup directory at runtime.
+It needs curl, CA certificates, tar, gzip, sha256sum and an executable temporary
+directory. Glama's Go example uses curl. Check the generated preview for these
+prerequisites. The build downloads Go from [go.dev](https://go.dev/dl/), checks
+the Linux amd64 or arm64 archive against a pinned SHA-256, and compiles only the
+`glama` target. Update both checksums and the version when upgrading the
+`go.mod` toolchain. Build-time downloads require network access. Runtime is offline.
+
 ## External verification requires separate approval
 
-1. Inspect [Dockerfile settings](https://glama.ai/mcp/servers/pachamaker/things-cloud-mcp/admin/dockerfile)
-   and existing build logs. Confirm Glama accepts a clearly labeled synthetic demo
-   for inspection and supports the build steps above. If it requires a live service,
-   stop and ask Glama for an inspection-only path.
-2. Check auto-release settings before any build. The candidate uses the repository
-   root as context, the demo Dockerfile, stdio and CMD `/usr/local/bin/things-demo`.
-   No arguments, credentials, placeholders, ports or storage mounts are required.
-   A file in Git alone does not configure the dashboard.
-3. After approval, run a build test and record its ID, revision, startup output,
-   initialize response and tool list. Compare against the local check.
-   Keep the [release step](https://glama.ai/blog/2026-03-15-how-to-make-a-release)
-   separate. A Glama release can be deployed by users. Never publish this demo
-   as a working connection to their Things account.
-4. Check the [public schema](https://glama.ai/mcp/servers/pachamaker/things-cloud-mcp/schema)
-   and [tool definition score](https://glama.ai/mcp/servers/pachamaker/things-cloud-mcp/admin/tdqs).
-   Record pending evaluation separately from discovery and maintenance ratings.
-   See the [Glama FAQ](https://glama.ai/mcp/faq) for score prerequisites.
+1. After merge, check that Glama sees the intended default-branch SHA. A PR
+   branch cannot be selected in the pin field. Check [Releases](https://glama.ai/mcp/servers/pachamaker/things-cloud-mcp/admin/releases)
+   and ensure Auto-Release is off before testing. If it is on, obtain approval
+   before changing it. Keep it off while the demo configuration is in place.
+2. Check that the generated preview has no validation errors. Use **Build**
+   only. **Build & Release** also publishes. Record the build ID, commit,
+   startup logs, initialize response and discovered tool names. Compare with
+   the local check for the same revision. Restore the original configuration
+   and verify it before restoring any automatic publishing.
+3. Check the [public schema](https://glama.ai/mcp/servers/pachamaker/things-cloud-mcp/schema).
+   A successful build alone does not queue [TDQS](https://glama.ai/mcp/servers/pachamaker/things-cloud-mcp/admin/tdqs).
+   [Glama requires a published release](https://glama.ai/mcp/faq) for tool
+   definition and server coherence ratings. Discovery and maintenance are separate.
+4. A [published release](https://glama.ai/blog/2026-03-15-how-to-make-a-release)
+   can be deployed by users. Confirm with Glama whether synthetic inspection is
+   supported and obtain separate publication approval. Never present this demo
+   as a working connection to a Things account.
