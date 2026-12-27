@@ -33,6 +33,14 @@ func (f fakeMirror) Task(uuid string) (*things.Task, error) {
 func (f fakeMirror) Area(uuid string) (*things.Area, error) { return f.areas[uuid], nil }
 func (f fakeMirror) Tag(uuid string) (*things.Tag, error)   { return f.tags[uuid], nil }
 
+func (f fakeMirror) AllTags() ([]*things.Tag, error) {
+	var tags []*things.Tag
+	for _, tag := range f.tags {
+		tags = append(tags, tag)
+	}
+	return tags, nil
+}
+
 func (f fakeMirror) AllTasks(sync.QueryOpts) ([]*things.Task, error) {
 	var out []*things.Task
 	for _, t := range f.tasks {

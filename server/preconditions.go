@@ -23,6 +23,7 @@ type mirrorLookup interface {
 	trashLookup
 	Area(uuid string) (*things.Area, error)
 	Tag(uuid string) (*things.Tag, error)
+	AllTags() ([]*things.Tag, error)
 	AllTasks(opts sync.QueryOpts) ([]*things.Task, error)
 	ChecklistItems(taskUUID string) ([]*things.CheckListItem, error)
 }

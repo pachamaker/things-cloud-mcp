@@ -268,6 +268,10 @@ func mcpCreateTask(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolRes
 	if err != nil {
 		return mcp.NewToolResultError("title is required"), nil
 	}
+	names, err := requestedTagNames(req)
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
 	uuid, err := createTask(CreateTaskRequest{
 		Title:      title,
 		Note:       req.GetString("note", ""),
@@ -277,6 +281,7 @@ func mcpCreateTask(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolRes
 		Heading:    req.GetString("heading", ""),
 		ParentTask: req.GetString("parent_task", ""),
 		Tags:       req.GetString("tags", ""),
+		TagNames:   names,
 		Repeat:     req.GetString("repeat", ""),
 	})
 	if err != nil {
@@ -307,6 +312,10 @@ func mcpEditTask(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResul
 	if hasRequestID || hasVersion {
 		return mcpGuardedMoveTask(req, uuid), nil
 	}
+	names, err := requestedTagNames(req)
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
 	if err := editTask(EditTaskRequest{
 		UUID:       uuid,
 		Title:      req.GetString("title", ""),
@@ -318,6 +327,7 @@ func mcpEditTask(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResul
 		ParentTask: req.GetString("parent_task", ""),
 		Area:       req.GetString("area", ""),
 		Tags:       req.GetString("tags", ""),
+		TagNames:   names,
 		Repeat:     req.GetString("repeat", ""),
 	}); err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
@@ -407,11 +417,15 @@ func mcpCreateArea(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolRes
 	if err != nil {
 		return mcp.NewToolResultError("title is required"), nil
 	}
+	names, err := requestedTagNames(req)
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
 	var tagUUIDs []string
 	if tagStr := req.GetString("tags", ""); tagStr != "" {
 		tagUUIDs = strings.Split(tagStr, ",")
 	}
-	uuid, err := createArea(title, tagUUIDs)
+	uuid, err := createArea(title, tagUUIDs, names)
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
@@ -816,6 +830,7 @@ func newMCPServer(writes bool, name string) *server.MCPServer {
 		mcp.WithString("parent_task",
 			mcp.Description("Parent task UUID to create this as a subtask — a full nested task with its own dates, tags, and notes. For simple checkboxes within a task, use things_create_checklist_item instead. Takes precedence over project."),
 		),
+		tagNamesOption(),
 		mcp.WithString("tags",
 			mcp.Description("Comma-separated tag UUIDs"),
 		),
@@ -864,6 +879,7 @@ func newMCPServer(writes bool, name string) *server.MCPServer {
 		mcp.WithString("area",
 			mcp.Description("Area UUID to assign the task to, or 'none' to remove from area"),
 		),
+		tagNamesOption(),
 		mcp.WithString("tags",
 			mcp.Description("New comma-separated tag UUIDs (replaces existing)"),
 		),
@@ -934,6 +950,7 @@ func newMCPServer(writes bool, name string) *server.MCPServer {
 			mcp.Required(),
 			mcp.Description("Area title"),
 		),
+		tagNamesOption(),
 		mcp.WithString("tags",
 			mcp.Description("Comma-separated tag UUIDs to associate"),
 		),

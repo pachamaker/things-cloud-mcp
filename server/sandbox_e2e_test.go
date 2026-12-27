@@ -149,7 +149,7 @@ func TestSandboxE2E(t *testing.T) {
 		if got := edit(map[string]any{"area": "none"}); got.AreaID != "" {
 			t.Errorf("area not cleared: %s", publicTask(got))
 		}
-		if got := edit(map[string]any{"tags": id["tag"]}); !slices.Equal(got.Tags, []string{id["tag"]}) {
+		if got := edit(map[string]any{"tag_names": []string{title("tag")}}); !slices.Equal(got.Tags, []string{id["tag"]}) || !slices.Equal(got.TagTitles, []string{title("tag")}) {
 			t.Errorf("tags = %v, want [%s]", got.Tags, id["tag"])
 		}
 		edit(map[string]any{"when": upcoming})

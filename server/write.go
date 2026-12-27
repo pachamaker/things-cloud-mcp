@@ -403,30 +403,32 @@ func (u *taskUpdate) build() map[string]any {
 
 // CreateTaskRequest holds the inputs for creating a task.
 type CreateTaskRequest struct {
-	Title      string `json:"title"`
-	Note       string `json:"note,omitempty"`
-	When       string `json:"when,omitempty"`        // today, anytime, someday, inbox, YYYY-MM-DD
-	Deadline   string `json:"deadline,omitempty"`    // YYYY-MM-DD
-	Project    string `json:"project,omitempty"`     // project UUID
-	Heading    string `json:"heading,omitempty"`     // heading UUID (infers project)
-	ParentTask string `json:"parent_task,omitempty"` // parent task UUID (for subtasks)
-	Tags       string `json:"tags,omitempty"`        // comma-separated tag UUIDs
-	Repeat     string `json:"repeat,omitempty"`      // always rejected, see rejectRepeat (KI-01)
+	Title      string   `json:"title"`
+	Note       string   `json:"note,omitempty"`
+	When       string   `json:"when,omitempty"`        // today, anytime, someday, inbox, YYYY-MM-DD
+	Deadline   string   `json:"deadline,omitempty"`    // YYYY-MM-DD
+	Project    string   `json:"project,omitempty"`     // project UUID
+	Heading    string   `json:"heading,omitempty"`     // heading UUID (infers project)
+	ParentTask string   `json:"parent_task,omitempty"` // parent task UUID (for subtasks)
+	TagNames   []string `json:"tag_names,omitempty"`
+	Tags       string   `json:"tags,omitempty"`   // comma-separated tag UUIDs
+	Repeat     string   `json:"repeat,omitempty"` // always rejected, see rejectRepeat (KI-01)
 }
 
 // EditTaskRequest holds the inputs for editing a task.
 type EditTaskRequest struct {
-	UUID       string `json:"uuid"`
-	Title      string `json:"title,omitempty"`
-	Note       string `json:"note,omitempty"`
-	When       string `json:"when,omitempty"`
-	Deadline   string `json:"deadline,omitempty"`
-	Project    string `json:"project,omitempty"`
-	Heading    string `json:"heading,omitempty"`
-	ParentTask string `json:"parent_task,omitempty"`
-	Area       string `json:"area,omitempty"`
-	Tags       string `json:"tags,omitempty"`
-	Repeat     string `json:"repeat,omitempty"` // always rejected, see rejectRepeat (KI-01)
+	UUID       string   `json:"uuid"`
+	Title      string   `json:"title,omitempty"`
+	Note       string   `json:"note,omitempty"`
+	When       string   `json:"when,omitempty"`
+	Deadline   string   `json:"deadline,omitempty"`
+	Project    string   `json:"project,omitempty"`
+	Heading    string   `json:"heading,omitempty"`
+	ParentTask string   `json:"parent_task,omitempty"`
+	Area       string   `json:"area,omitempty"`
+	TagNames   []string `json:"tag_names,omitempty"`
+	Tags       string   `json:"tags,omitempty"`
+	Repeat     string   `json:"repeat,omitempty"` // always rejected, see rejectRepeat (KI-01)
 }
 
 // ---------------------------------------------------------------------------
@@ -680,6 +682,11 @@ func createTask(req CreateTaskRequest) (string, error) {
 	}
 	var headingProject string
 	identity, err := writeMirror(func(m mirrorLookup) error {
+		var resolveErr error
+		tg, resolveErr = resolveWriteTags(m, tg, req.TagNames)
+		if resolveErr != nil {
+			return resolveErr
+		}
 		if err := checkRefs(m, taskRefs{Project: req.Project, ParentTask: req.ParentTask, Tags: tg}); err != nil {
 			return err
 		}
@@ -889,7 +896,7 @@ func editTask(req EditTaskRequest) error {
 	if err != nil {
 		return err
 	}
-	refs := taskRefs{Project: req.Project, ParentTask: req.ParentTask, Tags: tags}
+	refs := taskRefs{Project: req.Project, ParentTask: req.ParentTask}
 	if req.Area != "none" {
 		refs.Area = req.Area
 	}
@@ -900,6 +907,11 @@ func editTask(req EditTaskRequest) error {
 		if err != nil {
 			return err
 		}
+		tags, err = resolveWriteTags(m, tags, req.TagNames)
+		if err != nil {
+			return err
+		}
+		refs.Tags = tags
 		wasInInbox = task.Schedule == thingscloud.TaskScheduleInbox
 		hadHeading = len(task.ActionGroupIDs) > 0
 		if err := checkRefs(m, refs); err != nil {
@@ -959,7 +971,7 @@ func editTask(req EditTaskRequest) error {
 			u.schedule(1, nil, nil)
 		}
 	}
-	if req.Tags != "" {
+	if req.Tags != "" || req.TagNames != nil {
 		u.tags(tags)
 	}
 	if req.Area == "none" {
@@ -1091,13 +1103,20 @@ func untrashTask(uuid string) error {
 	return nil
 }
 
-func createArea(title string, tagUUIDs []string) (string, error) {
+func createArea(title string, tagUUIDs, names []string) (string, error) {
 	areaUUID := generateUUID()
 	validatedTags, err := validateUUIDSlice("tags", tagUUIDs)
 	if err != nil {
 		return "", err
 	}
-	identity, err := writeMirror(func(m mirrorLookup) error { return checkRefs(m, taskRefs{Tags: validatedTags}) })
+	identity, err := writeMirror(func(m mirrorLookup) error {
+		var err error
+		validatedTags, err = resolveWriteTags(m, validatedTags, names)
+		if err != nil {
+			return err
+		}
+		return checkRefs(m, taskRefs{Tags: validatedTags})
+	})
 	if err != nil {
 		return "", err
 	}

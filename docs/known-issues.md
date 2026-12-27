@@ -603,10 +603,10 @@ cases has not been verified.
   entities. Make the remote MCP the only writer.
 
 ### KI-12 · Tags are addressed only by UUID; the model invents tags
-- **Status:** open · **Evidence:** confirmed (`server/write.go:150-167`)
-- **Fix direction:** accept tag *titles*, resolve against existing tags
-  (case-insensitive), reject unknown names with a list of close matches. Tag creation
-  stays a separate, explicit tool.
+- **Status:** implemented for task creation, task editing and area creation.
+  `tag_names` resolves exact case-insensitive matches against existing tags
+  in the checked write snapshot. Unknown or ambiguous names reject the write.
+  UUID input remains supported. See [the tag contract](mcp-tools.md#assign-existing-tags-ki-12).
 
 ### KI-15 · CI never runs
 - **Status:** fixed (PR #7, on `main` via PR #8, `fe8c3e2`): `.github/workflows/ci.yml` runs
