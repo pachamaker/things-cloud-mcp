@@ -17,10 +17,14 @@ import (
 // The sync gate pins the SDK mirror and cursor through selection and hydration.
 // Use a read-only connection to the pinned SDK schema; never mutate its tables.
 // UNION deduplicates ancestors even in a malformed cyclic hierarchy.
-const hiddenTasks = `WITH RECURSIVE hidden(uuid) AS (
+// Materialize parent links once per statement so SQLite can index parent
+// instead of scanning all non-deleted tasks for each hidden ancestor.
+const hiddenTasks = `WITH RECURSIVE links(parent,child) AS MATERIALIZED (
+ SELECT project_uuid,uuid FROM tasks WHERE deleted=0 AND project_uuid IS NOT NULL
+ UNION ALL SELECT heading_uuid,uuid FROM tasks WHERE deleted=0 AND heading_uuid IS NOT NULL
+), hidden(uuid) AS (
  SELECT uuid FROM tasks WHERE deleted=0 AND in_trash=1
- UNION SELECT t.uuid FROM tasks t JOIN hidden h ON t.project_uuid=h.uuid WHERE t.deleted=0
- UNION SELECT t.uuid FROM tasks t JOIN hidden h ON t.heading_uuid=h.uuid WHERE t.deleted=0
+ UNION SELECT l.child FROM hidden h JOIN links l ON l.parent=h.uuid
 ) `
 
 const (
