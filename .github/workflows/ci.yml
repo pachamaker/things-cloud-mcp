@@ -44,6 +44,9 @@ jobs:
       - name: Test
         run: go test -race ./...
 
+      - name: Verify offline demo isolation and stdio tool parity
+        run: go test -race -tags glama -run '^TestOffline' ./server
+
   vulncheck:
     name: govulncheck
     runs-on: ubuntu-latest
