@@ -28,7 +28,8 @@ python3 scripts/check-glama.py things-glama:local
 
 The Go tests compare the tool names returned by stdio and authorized HTTP and
 check transport rejection. The container check initializes MCP, lists tools,
-reads a project, updates its deadline and verifies the result. A second container
+reads a project, then sets, changes and clears its deadline. Each step checks
+the stored value. Repeating a change or clear must return `unchanged`. A second container
 must start with a different project and no deadline. This checks local behavior
 only. It cannot establish native Things compatibility or a directory score.
 

@@ -54,12 +54,23 @@ def session(image, change):
         project = projects[0]["uuid"]
         if change:
             day = datetime.datetime.now(datetime.timezone.utc).date() + datetime.timedelta(days=7)
-            result = call("things_update_project", {
-                "project_uuid": project, "deadline": day.isoformat(),
-            }, 4)
-            after = call("things_get_task", {"uuid": project}, 5)
-            if result["status"] != "updated" or after.get("deadline") != day.isoformat():
-                raise RuntimeError("deadline did not survive read-back")
+            later = day + datetime.timedelta(days=1)
+            cases = [
+                (day.isoformat(), "updated"),
+                (later.isoformat(), "updated"),
+                (later.isoformat(), "unchanged"),
+                ("none", "updated"),
+                ("none", "unchanged"),
+            ]
+            for index, (deadline, status) in enumerate(cases):
+                number = 4 + 2 * index
+                result = call("things_update_project", {
+                    "project_uuid": project, "deadline": deadline,
+                }, number)
+                after = call("things_get_task", {"uuid": project}, number + 1)
+                expected = "" if deadline == "none" else deadline
+                if result["status"] != status or after.get("deadline", "") != expected:
+                    raise RuntimeError(f"deadline check failed at step {index + 1}")
         proc.stdin.close()
         if proc.wait(timeout=10):
             raise RuntimeError("container exited unsuccessfully")
