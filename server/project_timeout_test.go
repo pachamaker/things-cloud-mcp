@@ -3,7 +3,6 @@ package main
 import (
 	"database/sql"
 	"testing"
-	"time"
 )
 
 // Exercise the actual MCP query deadline. Unrelated trash must not make
@@ -21,16 +20,14 @@ func TestKI19ProjectPageWithLargeTrash(t *testing.T) {
  INSERT INTO tasks(uuid,in_trash,project_uuid) SELECT printf('r%d',i),i<=2000,'other' FROM n;
  INSERT INTO tasks(uuid,type,project_uuid,heading_uuid,title) VALUES
  ('p',1,NULL,NULL,'Project'),('h',2,'p',NULL,'Heading'),
- ('visible',0,'p','h','Visible'),('hidden-heading',2,'r1',NULL,'Hidden'),
- ('hidden-child',0,'p','hidden-heading','Hidden child'),
- ('hidden-parent',0,'r2','h','Hidden parent');`)
+ ('visible',0,'p','h','marker Visible'),('hidden-heading',2,'r1',NULL,'Hidden'),
+ ('hidden-child',0,'p','hidden-heading','marker Hidden child'),
+ ('hidden-parent',0,'r2','h','marker Hidden parent');`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, names := range []bool{false, true} {
-		start := time.Now()
 		res := registeredRead(t, "things_list_project_tasks", map[string]any{"project_uuid": "p", "limit": 10, "include_names": names})
-		t.Logf("include_names=%t elapsed=%s", names, time.Since(start))
 		if res.IsError {
 			t.Errorf("project page failed: %+v", res.Content)
 			continue
@@ -48,5 +45,15 @@ func TestKI19ProjectPageWithLargeTrash(t *testing.T) {
 		if got := page.Items[0].ProjectTitle; got != wantTitle {
 			t.Errorf("project title = %q, want %q", got, wantTitle)
 		}
+	}
+
+	search := registeredRead(t, "things_search_tasks", map[string]any{"query": "marker", "scope": "all", "limit": 10})
+	if search.IsError {
+		t.Fatalf("search failed: %+v", search.Content)
+	}
+	var results readPage[taskSummaryOutput]
+	readJSON(t, search, &results)
+	if results.Total != 1 || len(results.Items) != 1 || results.Items[0].UUID != "visible" {
+		t.Fatalf("search must exclude matches under trashed parents and headings: %+v", results)
 	}
 }
