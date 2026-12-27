@@ -63,6 +63,7 @@ See [migration, examples and verification](testing/bounded-mcp-reads.md).
 |------|-------------|------------|
 | `things_create_task` | Create a task | `title` (req), `note`, `when`, `deadline`, `project`, `heading` (disabled pending KI-45), `parent_task`, `tags` |
 | `things_create_project` | Create a project | `title` (req), `note`, `when`, `deadline`, `area` |
+| `things_update_project` | Set or clear the deadline of an open, non-repeating project outside Trash. | `project_uuid` (req), `deadline` (req) |
 | `things_move_project` | Move an open project to the beginning of an existing Area and return its verified placement. A project already there keeps its position. | `project_uuid`, `area_uuid` |
 | `things_create_heading` | Create a heading in a project | `title` (req), `project` (req), optional guarded `request_id` and `expected_version` |
 | `things_edit_heading` | Rename a heading when protocol support is verified | `heading_uuid`, `title`, `request_id`, `expected_version` |
@@ -121,6 +122,13 @@ recurrence markers may fail Task7 preflight before a commit is sent.
 |-------|--------|
 | `YYYY-MM-DD` | Set a hard deadline |
 | `none` | Clear an existing deadline (edit only) |
+
+For `things_update_project`, supply only `project_uuid` and `deadline`. The date
+must be today or later in the owner's timezone and before year 4000 (Things
+reserves far-future dates). Use `none` to remove the deadline. The tool returns
+`project_uuid`, `deadline` and `status` (`updated` after verification or
+`unchanged` if no write was needed). The start date and child tasks stay intact.
+After a conflict or uncertain result, reread the project before retrying.
 
 #### Recurring tasks — readable, writes disabled
 
