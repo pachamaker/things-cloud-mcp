@@ -72,4 +72,6 @@ For ChatGPT web or another compatible remote MCP client, follow the [VPS setup a
 - MCP POST bodies are limited to 1 MiB. A 413 response means the request must be smaller. Before upgrading a remote deployment, check the [issuer and proxy settings](docs/deployment/vps.md).
 - This project is not affiliated with Cultured Code. A bad write through the private sync protocol can affect Things data on every device. Start with a separate account and read the [risks](docs/legal-and-risk.md) before enabling writes.
 
+For a disposable demo with synthetic data, see the [offline Glama test](docs/testing/glama.md). It requires no Things account and cannot sync your tasks.
+
 For development and verification, see the [maintainer notes](docs/maintainer-notes.md), [SDK docs](docs/sdk.md), and [project instructions](AGENTS.md). Built on [things-cloud-sdk](https://github.com/arthursoares/things-cloud-sdk).
