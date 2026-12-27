@@ -16,8 +16,8 @@ func TestKI19ProjectPageWithLargeTrash(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	_, err = db.Exec(`WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<20000)
- INSERT INTO tasks(uuid,in_trash,project_uuid) SELECT printf('r%d',i),i<=2000,'other' FROM n;
+	_, err = db.Exec(`WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<5000)
+ INSERT INTO tasks(uuid,in_trash,project_uuid) SELECT printf('r%d',i),i<=4000,'other' FROM n;
  INSERT INTO tasks(uuid,type,project_uuid,heading_uuid,title) VALUES
  ('p',1,NULL,NULL,'Project'),('h',2,'p',NULL,'Heading'),
  ('visible',0,'p','h','marker Visible'),('hidden-heading',2,'r1',NULL,'Hidden'),
