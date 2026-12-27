@@ -26,6 +26,10 @@ func boundedTaskDetail(full taskOutput, rev string) *mcp.CallToolResult {
 	if err == nil && len(b) <= maxReadBytes {
 		return boundedReadResult(full)
 	}
+	full.dropNames()
+	if b, err := json.Marshal(full); err == nil && len(b) <= maxReadBytes {
+		return boundedReadResult(full)
+	}
 	note := full.Note
 	full.Note = ""
 	card := taskSummaryOutput{taskOutput: full, HasNote: note != ""}
@@ -150,13 +154,13 @@ func mcpGetTaskText(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolRe
 	return render(), nil
 }
 
-func mcpReadEntity(tool string, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func mcpReadEntity(ctx context.Context, tool string, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	uuid, err := requiredReadString(req, "uuid")
 	if err != nil {
 		return readError("invalid_arguments", err.Error()), nil
 	}
 	var render func() *mcp.CallToolResult
-	err = mirror.withRead(func(r readModel, s readRevisionState) error {
+	err = mirror.withReadContext(ctx, func(r readModel, s readRevisionState) error {
 		rev, e := makeReadRevision(s, readQuery{Tool: tool, Filters: map[string]string{"uuid": uuid}})
 		if e != nil {
 			return e
@@ -174,6 +178,11 @@ func mcpReadEntity(tool string, req mcp.CallToolRequest) (*mcp.CallToolResult, e
 				if e != nil {
 					return e
 				}
+				items := []taskSummaryOutput{{taskOutput: detail}}
+				if err := resolveTaskNames(ctx, r, items); err != nil {
+					return err
+				}
+				detail = items[0].taskOutput
 				detail.Version = rev
 				render = func() *mcp.CallToolResult { return boundedTaskDetail(detail, rev) }
 			}

@@ -57,6 +57,20 @@ See [migration, examples and verification](testing/bounded-mcp-reads.md).
 | `things_get_area` | Get a single area | `uuid` |
 | `things_get_tag` | Get a single tag | `uuid` |
 
+### Related names (KI-14)
+
+`things_get_task` includes available `project_title`, `area_title` and
+`tag_titles` alongside direct IDs. Task and project lists and search stay
+compact unless you pass `include_names: true`. Keep that flag unchanged
+across pages. On subtasks, the legacy `project_id` can identify a parent
+to-do. Named responses repeat that ID in `parent_task_id` and omit
+`project_title` in this case. No area is inferred from a project.
+
+Tag titles follow the order of `tags`. The entire title array is omitted
+if any tag cannot be resolved. Names over 1024 UTF-8 bytes and optional
+enrichment that would crowd out the original text may be omitted. Use
+the IDs for authoritative lookups.
+
 ### Write tools
 
 | Tool | Description | Parameters |

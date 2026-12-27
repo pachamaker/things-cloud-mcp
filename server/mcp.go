@@ -21,6 +21,10 @@ import (
 // ---------------------------------------------------------------------------
 
 type taskOutput struct {
+	ProjectTitle   string   `json:"project_title,omitempty"`
+	ParentTaskID   string   `json:"parent_task_id,omitempty"`
+	AreaTitle      string   `json:"area_title,omitempty"`
+	TagTitles      []string `json:"tag_titles,omitempty"`
 	UUID           string   `json:"uuid"`
 	Version        string   `json:"version,omitempty"`
 	Title          string   `json:"title"`
@@ -243,16 +247,16 @@ func mcpListChecklistItems(ctx context.Context, req mcp.CallToolRequest) (*mcp.C
 	return mcpReadCollection(ctx, "things_list_checklist_items", req)
 }
 
-func mcpGetTask(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	return mcpReadEntity("things_get_task", req)
+func mcpGetTask(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return mcpReadEntity(ctx, "things_get_task", req)
 }
 
-func mcpGetArea(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	return mcpReadEntity("things_get_area", req)
+func mcpGetArea(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return mcpReadEntity(ctx, "things_get_area", req)
 }
 
-func mcpGetTag(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	return mcpReadEntity("things_get_tag", req)
+func mcpGetTag(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return mcpReadEntity(ctx, "things_get_tag", req)
 }
 
 // ---------------------------------------------------------------------------
@@ -553,6 +557,9 @@ func newMCPServer(writes bool, name string) *server.MCPServer {
 
 	addRead := func(tool mcp.Tool, handler server.ToolHandlerFunc) {
 		if strings.HasPrefix(tool.Name, "things_list_") || tool.Name == "things_search_tasks" {
+			if taskCollection(tool.Name) {
+				mcp.WithBoolean("include_names", mcp.Description("Include available project, area and tag titles alongside IDs. Default false. Keep the same value across pages."))(&tool)
+			}
 			tool.Description += " Returns compact summary pages without notes, default 25/max 100 items and at most 24 KiB. total is the full selection, returned is this page. Fetch more only when needed. Continue with next_offset and revision. On stale_page restart at zero and replace earlier results."
 			mcp.WithNumber("limit", mcp.Description("Page size, integer 1..100, default 25"), mcp.Min(1), mcp.Max(100))(&tool)
 			mcp.WithNumber("offset", mcp.Description("Non-negative integer offset, default 0"), mcp.Min(0))(&tool)
@@ -757,7 +764,7 @@ func newMCPServer(writes bool, name string) *server.MCPServer {
 	), mcpListChecklistItems)
 
 	addRead(mcp.NewTool("things_get_task",
-		mcp.WithDescription("Get a single Things task by UUID. Normal-sized detail includes the full note. Oversized task text is explicitly marked truncated and can be retrieved with things_get_task_text. Never overwrite a stored field using incomplete text."),
+		mcp.WithDescription("Get a single Things task by UUID with available project, area and tag titles. Normal-sized detail includes the full note. Oversized task text is explicitly marked truncated and can be retrieved with things_get_task_text. Never overwrite a stored field using incomplete text."),
 		mcp.WithReadOnlyHintAnnotation(true),
 		mcp.WithString("uuid",
 			mcp.Required(),

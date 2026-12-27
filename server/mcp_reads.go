@@ -105,8 +105,21 @@ func readTaskSelection(r readModel, q readQuery, today civil.Date) (tasks, headi
 	return
 }
 
+func taskCollection(tool string) bool {
+	return tool != "things_list_tags" && tool != "things_list_areas" && tool != "things_list_checklist_items"
+}
+
 func collectionQuery(tool string, req mcp.CallToolRequest) (readQuery, error) {
 	q := readQuery{Tool: tool, Filters: map[string]string{}, Order: "view-order-with-uuid-tiebreak"}
+	if v, ok := req.GetArguments()["include_names"]; ok {
+		enabled, valid := v.(bool)
+		if !valid || !taskCollection(tool) {
+			return q, fmt.Errorf("include_names must be a boolean on task collections")
+		}
+		if enabled {
+			q.Filters["include_names"] = "true"
+		}
+	}
 	key := ""
 	switch tool {
 	case "things_list_project_tasks":
@@ -293,6 +306,11 @@ func mcpReadCollection(ctx context.Context, tool string, req mcp.CallToolRequest
 			if e != nil {
 				return e
 			}
+			if q.Filters["include_names"] == "true" {
+				if err := resolveTaskNames(queryCtx, r, out); err != nil {
+					return err
+				}
+			}
 			var headingPages [][]areaOutput
 			if tool == "things_list_project_tasks" {
 				metadata := make([]areaOutput, 0, len(headings))
@@ -336,6 +354,10 @@ func fitSummaryTitle(o taskSummaryOutput, rev string, s readRevisionState, headi
 }
 
 func fitTaskTitle(o taskSummaryOutput, fits func(taskSummaryOutput) bool) taskSummaryOutput {
+	if fits(o) {
+		return o
+	}
+	o.dropNames()
 	if fits(o) {
 		return o
 	}

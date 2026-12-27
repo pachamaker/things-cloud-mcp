@@ -573,13 +573,11 @@ cases has not been verified.
   and the view classifier do not resolve projects through headings.
 
 ### KI-14 · Output hides what the model needs; IDs instead of names
-- **Status:** open (`heading_id` in every task output and `heading_title` in project
-  listings since KI-13) · **Evidence:** confirmed (`server/mcp.go:22-100`)
-- **Symptom:** the model must make extra calls to turn `project_id`/`area_id`/tag UUIDs
-  into names; it cannot see which view a task is in, whether it is in This Evening,
-  under which heading, whether it repeats, or how many checklist items it has.
-  `project_id` silently means "parent task" for subtasks.
-- **Fix direction:** ADR-0006 tool surface v2 (enriched, name-resolved output).
+- **Status:** name resolution implemented. Task detail and optional named
+  pages return direct project, area and tag names alongside IDs. A parent
+  to-do is distinguished from a project. See [the read contract](mcp-tools.md#related-names-ki-14).
+- **Remaining:** view membership and checklist progress from ADR-0006 are
+  separate proposals. Existing evening and recurrence indicators are unchanged.
 
 ---
 
