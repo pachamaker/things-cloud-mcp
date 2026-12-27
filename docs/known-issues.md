@@ -713,7 +713,7 @@ cases has not been verified.
 | ID | Issue | Where |
 |---|---|---|
 | KI-18 | Production collection pages fetch summary fields and tags in two batches regardless of page size. SDK detail reads are unchanged. | `server/sql_page.go` |
-| KI-19 | Unicode search checks candidate count and byte limits before matching. Collection calls have admission limits and SQL cancellation. See [ADR-0008](adr/0008-bounded-mcp-reads.md). | `server/sql_page.go`, `server/mcp_reads.go` |
+| KI-19 | [Project task timeout closed in v4.7.1](2026-12-27-project-task-timeout.md). Unicode search checks candidate count and byte limits before matching. Collection calls have admission limits and SQL cancellation. See [ADR-0008](adr/0008-bounded-mcp-reads.md). | `server/sql_page.go`, `server/mcp_reads.go` |
 | KI-20 | Change detection calls `time.Now()` directly (non-deterministic tests) | SDK `sync/detect.go`; not used by the server |
 | KI-21 | Retry classification by substring of the error text — fixed for syncs by the SDK (typed `*HTTPError`); write 409 detection is a suffix match until the SDK types `History.Write` errors (spike report §4 B2) | `server/write.go` `isConflictError` |
 | KI-22 | `Host` header set manually and misleadingly | SDK `client.go:117` |
