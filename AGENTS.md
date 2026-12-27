@@ -298,7 +298,8 @@ refused (KI-01), and no list shows templates (KI-05). This needs the SDK to stor
 | Complete / reopen / trash / untrash to-do | `things_*_task` | ✅ verified |
 | Cancel an open, non-repeating to-do | `things_cancel_task` | Sparse `Task7` shape captured in sandbox history; native Mac/iOS round trip pending |
 | Move to Today / Anytime / Someday / Inbox | `things_move_to_*` | ✅ verified (Today is the owner's day, `THINGS_TIMEZONE`) |
-| Create project / area / tag / heading | `things_create_*` | ✅ create only |
+| Create project / area / tag / heading | `things_create_*` | ✅ creation verified |
+| Set, change or clear an open project deadline | `things_update_project` | Offline tests pass. Native Mac/iOS verification pending. See [deadline rules](docs/mcp-tools.md#deadline--hard-deadlines). |
 | Checklist add / complete / reopen / delete | `things_*_checklist_item` | ✅ verified |
 | Heading placement | `things_create_task`, `things_edit_task` (`heading`) | Local implementation; native capture and sandbox Mac/iOS verification pending (KI-45); do not release yet |
 | Recurrence (`repeat`) | create/edit | ⛔ forbidden (KI-01) |

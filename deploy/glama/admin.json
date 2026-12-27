@@ -1,0 +1,11 @@
+{
+  "baseImage": "debian:trixie-slim",
+  "buildSteps": ["sh deploy/glama/build.sh"],
+  "cmdArguments": ["./things-demo"],
+  "environmentVariables": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  },
+  "placeholderParameters": {}
+}

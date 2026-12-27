@@ -149,7 +149,7 @@ func TestSandboxE2E(t *testing.T) {
 		if got := edit(map[string]any{"area": "none"}); got.AreaID != "" {
 			t.Errorf("area not cleared: %s", publicTask(got))
 		}
-		if got := edit(map[string]any{"tags": id["tag"]}); !slices.Equal(got.Tags, []string{id["tag"]}) {
+		if got := edit(map[string]any{"tag_names": []string{title("tag")}}); !slices.Equal(got.Tags, []string{id["tag"]}) || !slices.Equal(got.TagTitles, []string{title("tag")}) {
 			t.Errorf("tags = %v, want [%s]", got.Tags, id["tag"])
 		}
 		edit(map[string]any{"when": upcoming})
@@ -402,6 +402,17 @@ func TestSandboxE2E(t *testing.T) {
 		}
 		if h.cloud.stats().CommitPosts != posts {
 			t.Fatal("invalid triage call attempted a write")
+		}
+	})
+
+	t.Run("project_deadline", func(t *testing.T) {
+		posts := h.cloud.stats().CommitPosts
+		args := map[string]any{"project_uuid": id["project"], "deadline": deadline}
+		h.act(t, "things_update_project", args, "unchanged")
+		args["project_uuid"] = id["task"]
+		_, isError := h.call(t, "things_update_project", args)
+		if !isError || h.cloud.stats().CommitPosts != posts {
+			t.Fatal("unchanged or invalid project deadline attempted a write")
 		}
 	})
 

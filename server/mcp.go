@@ -21,6 +21,10 @@ import (
 // ---------------------------------------------------------------------------
 
 type taskOutput struct {
+	ProjectTitle   string   `json:"project_title,omitempty"`
+	ParentTaskID   string   `json:"parent_task_id,omitempty"`
+	AreaTitle      string   `json:"area_title,omitempty"`
+	TagTitles      []string `json:"tag_titles,omitempty"`
 	UUID           string   `json:"uuid"`
 	Version        string   `json:"version,omitempty"`
 	Title          string   `json:"title"`
@@ -243,16 +247,16 @@ func mcpListChecklistItems(ctx context.Context, req mcp.CallToolRequest) (*mcp.C
 	return mcpReadCollection(ctx, "things_list_checklist_items", req)
 }
 
-func mcpGetTask(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	return mcpReadEntity("things_get_task", req)
+func mcpGetTask(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return mcpReadEntity(ctx, "things_get_task", req)
 }
 
-func mcpGetArea(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	return mcpReadEntity("things_get_area", req)
+func mcpGetArea(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return mcpReadEntity(ctx, "things_get_area", req)
 }
 
-func mcpGetTag(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	return mcpReadEntity("things_get_tag", req)
+func mcpGetTag(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return mcpReadEntity(ctx, "things_get_tag", req)
 }
 
 // ---------------------------------------------------------------------------
@@ -264,6 +268,10 @@ func mcpCreateTask(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolRes
 	if err != nil {
 		return mcp.NewToolResultError("title is required"), nil
 	}
+	names, err := requestedTagNames(req)
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
 	uuid, err := createTask(CreateTaskRequest{
 		Title:      title,
 		Note:       req.GetString("note", ""),
@@ -273,6 +281,7 @@ func mcpCreateTask(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolRes
 		Heading:    req.GetString("heading", ""),
 		ParentTask: req.GetString("parent_task", ""),
 		Tags:       req.GetString("tags", ""),
+		TagNames:   names,
 		Repeat:     req.GetString("repeat", ""),
 	})
 	if err != nil {
@@ -303,6 +312,10 @@ func mcpEditTask(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResul
 	if hasRequestID || hasVersion {
 		return mcpGuardedMoveTask(req, uuid), nil
 	}
+	names, err := requestedTagNames(req)
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
 	if err := editTask(EditTaskRequest{
 		UUID:       uuid,
 		Title:      req.GetString("title", ""),
@@ -314,6 +327,7 @@ func mcpEditTask(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResul
 		ParentTask: req.GetString("parent_task", ""),
 		Area:       req.GetString("area", ""),
 		Tags:       req.GetString("tags", ""),
+		TagNames:   names,
 		Repeat:     req.GetString("repeat", ""),
 	}); err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
@@ -403,11 +417,15 @@ func mcpCreateArea(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolRes
 	if err != nil {
 		return mcp.NewToolResultError("title is required"), nil
 	}
+	names, err := requestedTagNames(req)
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
 	var tagUUIDs []string
 	if tagStr := req.GetString("tags", ""); tagStr != "" {
 		tagUUIDs = strings.Split(tagStr, ",")
 	}
-	uuid, err := createArea(title, tagUUIDs)
+	uuid, err := createArea(title, tagUUIDs, names)
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
@@ -532,8 +550,15 @@ func mcpDeleteChecklistItem(_ context.Context, req mcp.CallToolRequest) (*mcp.Ca
 // Mount it behind a gate: each request needs an access value in its
 // context, and write tools also need write access (KI-07).
 func newMCPHandler(writes bool) http.Handler {
+	return server.NewStreamableHTTPServer(newMCPServer(writes, "Things Cloud"),
+		server.WithEndpointPath("/mcp"),
+		server.WithStateLess(true),
+	)
+}
+
+func newMCPServer(writes bool, name string) *server.MCPServer {
 	writeTools := map[string]bool{}
-	s := server.NewMCPServer("Things Cloud", version,
+	s := server.NewMCPServer(name, version,
 		server.WithToolFilter(toolFilter(writeTools)),
 		server.WithToolHandlerMiddleware(toolAccess(writeTools)),
 	)
@@ -546,6 +571,9 @@ func newMCPHandler(writes bool) http.Handler {
 
 	addRead := func(tool mcp.Tool, handler server.ToolHandlerFunc) {
 		if strings.HasPrefix(tool.Name, "things_list_") || tool.Name == "things_search_tasks" {
+			if taskCollection(tool.Name) {
+				mcp.WithBoolean("include_names", mcp.Description("Include available project, area and tag titles alongside IDs. Default false. Keep the same value across pages."))(&tool)
+			}
 			tool.Description += " Returns compact summary pages without notes, default 25/max 100 items and at most 24 KiB. total is the full selection, returned is this page. Fetch more only when needed. Continue with next_offset and revision. On stale_page restart at zero and replace earlier results."
 			mcp.WithNumber("limit", mcp.Description("Page size, integer 1..100, default 25"), mcp.Min(1), mcp.Max(100))(&tool)
 			mcp.WithNumber("offset", mcp.Description("Non-negative integer offset, default 0"), mcp.Min(0))(&tool)
@@ -750,7 +778,7 @@ func newMCPHandler(writes bool) http.Handler {
 	), mcpListChecklistItems)
 
 	addRead(mcp.NewTool("things_get_task",
-		mcp.WithDescription("Get a single Things task by UUID. Normal-sized detail includes the full note. Oversized task text is explicitly marked truncated and can be retrieved with things_get_task_text. Never overwrite a stored field using incomplete text."),
+		mcp.WithDescription("Get a single Things task by UUID with available project, area and tag titles. Normal-sized detail includes the full note. Oversized task text is explicitly marked truncated and can be retrieved with things_get_task_text. Never overwrite a stored field using incomplete text."),
 		mcp.WithReadOnlyHintAnnotation(true),
 		mcp.WithString("uuid",
 			mcp.Required(),
@@ -802,6 +830,7 @@ func newMCPHandler(writes bool) http.Handler {
 		mcp.WithString("parent_task",
 			mcp.Description("Parent task UUID to create this as a subtask — a full nested task with its own dates, tags, and notes. For simple checkboxes within a task, use things_create_checklist_item instead. Takes precedence over project."),
 		),
+		tagNamesOption(),
 		mcp.WithString("tags",
 			mcp.Description("Comma-separated tag UUIDs"),
 		),
@@ -850,6 +879,7 @@ func newMCPHandler(writes bool) http.Handler {
 		mcp.WithString("area",
 			mcp.Description("Area UUID to assign the task to, or 'none' to remove from area"),
 		),
+		tagNamesOption(),
 		mcp.WithString("tags",
 			mcp.Description("New comma-separated tag UUIDs (replaces existing)"),
 		),
@@ -920,6 +950,7 @@ func newMCPHandler(writes bool) http.Handler {
 			mcp.Required(),
 			mcp.Description("Area title"),
 		),
+		tagNamesOption(),
 		mcp.WithString("tags",
 			mcp.Description("Comma-separated tag UUIDs to associate"),
 		),
@@ -974,6 +1005,12 @@ func newMCPHandler(writes bool) http.Handler {
 			mcp.Description("Area UUID to assign the project to"),
 		),
 	), mcpCreateProject)
+
+	addWrite(mcp.NewTool("things_update_project",
+		mcp.WithDescription("Set or clear only the hard deadline of an open, non-repeating project. Use only for an explicit due date, never for scheduling. Returns the verified deadline or 'none' and status updated or unchanged."),
+		mcp.WithString("project_uuid", mcp.Required(), mcp.Description("Open project UUID from things_list_projects")),
+		mcp.WithString("deadline", mcp.Required(), mcp.Description(fmt.Sprintf("YYYY-MM-DD, today or later in the owner's timezone, before year %d, or 'none' to clear", neverYear))),
+	), mcpUpdateProject)
 
 	addWrite(mcp.NewTool("things_move_project",
 		mcp.WithDescription("Move an open project to the beginning of an existing Area. Keeps its UUID and contents. Returns the confirmed placement. An already assigned project stays in place."),
@@ -1031,8 +1068,5 @@ func newMCPHandler(writes bool) http.Handler {
 		),
 	), mcpDeleteChecklistItem)
 
-	return server.NewStreamableHTTPServer(s,
-		server.WithEndpointPath("/mcp"),
-		server.WithStateLess(true),
-	)
+	return s
 }
