@@ -405,6 +405,17 @@ func TestSandboxE2E(t *testing.T) {
 		}
 	})
 
+	t.Run("project_deadline", func(t *testing.T) {
+		posts := h.cloud.stats().CommitPosts
+		args := map[string]any{"project_uuid": id["project"], "deadline": deadline}
+		h.act(t, "things_update_project", args, "unchanged")
+		args["project_uuid"] = id["task"]
+		_, isError := h.call(t, "things_update_project", args)
+		if !isError || h.cloud.stats().CommitPosts != posts {
+			t.Fatal("unchanged or invalid project deadline attempted a write")
+		}
+	})
+
 	t.Run("wire", func(t *testing.T) {
 		h.verifyWire(t)
 	})

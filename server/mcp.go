@@ -975,6 +975,12 @@ func newMCPHandler(writes bool) http.Handler {
 		),
 	), mcpCreateProject)
 
+	addWrite(mcp.NewTool("things_update_project",
+		mcp.WithDescription("Set or clear only the hard deadline of an open, non-repeating project. Use only for an explicit due date, never for scheduling. Returns the verified deadline or 'none' and status updated or unchanged."),
+		mcp.WithString("project_uuid", mcp.Required(), mcp.Description("Open project UUID from things_list_projects")),
+		mcp.WithString("deadline", mcp.Required(), mcp.Description(fmt.Sprintf("YYYY-MM-DD, today or later in the owner's timezone, before year %d, or 'none' to clear", neverYear))),
+	), mcpUpdateProject)
+
 	addWrite(mcp.NewTool("things_move_project",
 		mcp.WithDescription("Move an open project to the beginning of an existing Area. Keeps its UUID and contents. Returns the confirmed placement. An already assigned project stays in place."),
 		mcp.WithString("project_uuid", mcp.Required(), mcp.Description("Open project UUID")),
