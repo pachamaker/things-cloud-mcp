@@ -37,6 +37,7 @@ Start with [`../AGENTS.md`](../AGENTS.md) if you are about to change code.
 | [`2026-03-14-code-review.md`](2026-03-14-code-review.md) | Full code review |
 | [`2026-03-15-stability-wrap-up.md`](2026-03-15-stability-wrap-up.md) | Stability pass summary |
 | [`2026-10-10-upstream-sdk-spike.md`](2026-10-10-upstream-sdk-spike.md) | Upstream SDK spike for ADR-0001: API and behaviour gaps (C1–C9, B1–B14), phases 1–3 of the migration |
+| [`2026-12-27-project-task-timeout.md`](2026-12-27-project-task-timeout.md) | Project task timeout closed in v4.7.1, production timings and regression checks |
 | [`plans/`](plans/) | Persistent sync engine design and implementation plan (Feb 2026) |
 | [`BACKLOG.md`](BACKLOG.md) | Upstream backlog (superseded by `roadmap.md` and `known-issues.md`) |
 
