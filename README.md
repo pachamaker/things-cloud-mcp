@@ -4,6 +4,24 @@ A self-hosted Go server for connecting Things 3 to MCP clients. It syncs Things 
 
 [View Things Cloud MCP on Glama](https://glama.ai/mcp/servers/pachamaker/things-cloud-mcp)
 
+## Project status and official Things MCP
+
+**Active maintenance, selective development.** We prioritize reliability, security, compatibility and data integrity. We consider new features when they address gaps in remote workflows. Maintenance depends on safe, feasible access to the private sync protocol.
+
+If [Cultured Code’s official servers](https://culturedcode.com/things/help/mcp/) cover your workflow, we recommend using them. For example, Cloud supports capturing a task on the go. A scheduled review that reads Today and updates existing tasks without a Mac still requires another solution.
+
+| Workflow | Official Local | Official Cloud | This project |
+| --- | --- | --- | --- |
+| Create tasks and projects | Yes | Yes | Yes |
+| Read existing lists | Yes | No | Yes |
+| Update existing tasks across conversations | Yes | No | Yes, with writes enabled |
+| Review Inbox without a running Mac | No | No | Yes |
+| Run without self-hosting a separate server | Yes | Yes | No |
+
+Based on the [public beta announcement](https://culturedcode.com/things/blog/2026/12/hi-there-mcp/) and support guide, reviewed December 29, 2026. Cloud can edit items created in the current conversation.
+
+We review [migration readiness monthly](https://github.com/pachamaker/things-cloud-mcp/issues/62). Once the official Cloud server covers the core workflows, we plan to validate the migration and publish guidance before considering archival.
+
 ## Quickstart: read your sandbox Inbox
 
 Clone this repository and use the Go toolchain specified in [go.mod](go.mod). Use a separate Things Cloud test account. In Bash, enter its credentials when prompted and start the server from the repository root:
